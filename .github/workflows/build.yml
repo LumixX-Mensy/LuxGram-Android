@@ -1,0 +1,193 @@
+# Builds LuxGram from the sources and gives it to everybody: the page "Releases" and the branch "updates".
+# A new version comes out when LUXGRAM_BUILD in gradle.properties grows.
+# Secrets (Settings - Secrets and variables - Actions): API_ID, API_HASH, KEY_P12 (the signing key in Base64), KEY_PASSWORD, MAPS_KEY if you have one.
+# With only API_ID and API_HASH you get a build for yourself: it is at the bottom of the page of the run. That is enough for a fork.
+# Without them the sources are only checked: they are built, and nothing is given to anybody.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'LICENSE', '.github/ISSUE_TEMPLATE/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: Look what is new
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+      version: ${{ steps.look.outputs.version }}
+      mode: ${{ steps.look.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: gradle.properties
+          sparse-checkout-cone-mode: false
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWN: ${{ secrets.API_ID != '' && secrets.API_HASH != '' }}
+          READY: ${{ secrets.API_ID != '' && secrets.API_HASH != '' && secrets.KEY_P12 != '' && secrets.KEY_PASSWORD != '' }}
+        run: |
+          build=$(sed -n 's/^LUXGRAM_BUILD=\([0-9]*\).*/\1/p' gradle.properties)
+          version=$(sed -n 's/^APP_VERSION_NAME=\([0-9.]*\).*/\1/p' gradle.properties)
+          if [ "$READY" != true ]; then mode=check
+          elif gh release view "build-$build" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then mode=nothing
+          else mode=release; fi
+          [ $mode != check ] || [ "$OWN" != true ] || mode=own
+          if [ $mode = check ] || [ $mode = own ]; then
+            plain=$mode
+            # The author can also build at home and put the file into the branch "updates" a minute after the sources. Then it only gets its page here.
+            # A fork has a copy of that branch too, but it must build its own changes.
+            for try in 1 2 3 4 5 6 7 8; do
+              [ "$GITHUB_REPOSITORY_OWNER" = LumixX-Mensy ] || break
+              there=$(gh api "repos/$GITHUB_REPOSITORY/contents/update.json?ref=updates" --jq .content 2>/dev/null | base64 --decode 2>/dev/null | jq -r .build 2>/dev/null || true)
+              [ "$there" != "$build" ] || { mode=attach; break; }
+              sleep 20
+            done
+            if [ $mode = attach ] && gh release view "build-$build" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then mode=$plain; fi
+          fi
+          printf 'build=%s\nversion=%s\nmode=%s\n' "$build" "$version" "$mode" >> "$GITHUB_OUTPUT"
+          case $mode in
+            check) echo "::notice::There are no keys, so the sources are only checked. For a build of your own add the secrets API_ID and API_HASH.";;
+            own) echo "::notice::A build for yourself: take it at the bottom of this page when everything is ready.";;
+            attach) echo "::notice::Build $build was put out by the author, it gets its page in Releases.";;
+            nothing) echo "::notice::Build $build is out already. Make LUXGRAM_BUILD in gradle.properties bigger for a new one.";;
+            release) echo "::notice::Build $build will be given to everybody.";;
+          esac
+
+  build:
+    name: Android
+    needs: look
+    if: needs.look.outputs.mode != 'nothing' && needs.look.outputs.mode != 'attach'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift /opt/hostedtoolcache/CodeQL &
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          wait; df -h / | tail -1
+
+      - uses: actions/checkout@v5
+
+      - name: Libraries
+        run: |
+          for try in 1 2 3; do
+            git submodule update --init --recursive --depth 1 --jobs 4 && exit 0
+            sleep 20
+          done
+          exit 1
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Android SDK
+        run: |
+          manager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $manager --licenses > /dev/null 2>&1 || true
+          $manager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1' > /dev/null
+
+      - name: Settings
+        env:
+          MODE: ${{ needs.look.outputs.mode }}
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          MAPS_KEY: ${{ secrets.MAPS_KEY }}
+          CHANNEL: ${{ vars.CHANNEL }}
+        run: |
+          [ "$MODE" != check ] || { API_ID=1; API_HASH=00000000000000000000000000000000; }
+          # You may give the app a name of your own in gradle.properties, then it lives next to LuxGram on the same phone.
+          package=$(sed -n 's/^APP_PACKAGE=\([A-Za-z0-9_.]*\).*/\1/p' gradle.properties)
+          grep -rl 'app\.luxgram\.messenger' TMessagesProj/src/main TMessagesProj/google-services.json TMessagesProj_App/google-services.json | xargs sed -i "s/app\.luxgram\.messenger/$package/g"
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "LUXGRAM_API_ID=$API_ID"
+            echo "LUXGRAM_API_HASH=$API_HASH"
+            [ "$MODE" = own ] || echo "LUXGRAM_UPDATES=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/updates/"
+            [ -z "$MAPS_KEY" ] || echo "LUXGRAM_MAPS_KEY=$MAPS_KEY"
+            [ -z "$CHANNEL" ] || echo "LUXGRAM_CHANNEL=$CHANNEL"
+          } > local.properties
+
+      - name: Build
+        run: |
+          ./gradlew --no-daemon --console=plain :TMessagesProj_App:assembleAfatRelease \
+            -Pluxgram.abi=arm64-v8a -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
+            '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g' --max-workers=4
+          rm local.properties
+          cp TMessagesProj_App/build/intermediates/apk/afat/release/app.apk unsigned.apk
+
+      - name: Sign
+        if: needs.look.outputs.mode == 'release'
+        env:
+          KEY_P12: ${{ secrets.KEY_P12 }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BUILD: ${{ needs.look.outputs.build }}
+        run: |
+          tools=$ANDROID_HOME/build-tools/36.0.0; key=$RUNNER_TEMP/key.p12
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_P12" | base64 --decode > "$key"
+          $tools/apksigner sign --ks "$key" --ks-type PKCS12 --ks-key-alias luxgram --ks-pass env:KEY_PASSWORD --out LuxGram.apk unsigned.apk
+          # The same key as always, otherwise Android would not install the update over the older one.
+          signed=$($tools/apksigner verify --print-certs LuxGram.apk | sed -n 's/.*SHA-256 digest: \([0-9a-f]\{64\}\).*/\1/p' | head -1)
+          [ "$signed" = "$(tr -d '\r\n' < .github/scripts/apk-key.txt)" ] || { echo "::error::KEY_P12 is not the key of LuxGram"; exit 1; }
+          $tools/zipalign -c -P 16 4 LuxGram.apk
+          code=$(sed -n 's/^APP_VERSION_CODE=\([0-9]*\).*/\1/p' gradle.properties)$(printf %03d "$BUILD")9
+          $tools/aapt2 dump badging LuxGram.apk | head -1 | grep -q "name='app.luxgram.messenger' versionCode='$code'" || { echo "::error::wrong name or number in the APK"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: needs.look.outputs.mode == 'release'
+        with:
+          name: apk
+          path: LuxGram.apk
+          retention-days: 7
+          if-no-files-found: error
+
+      # This key is in the sources, everybody has it. It is good enough for your own phone, but do not give such a build to others.
+      - name: Sign for yourself
+        if: needs.look.outputs.mode == 'own'
+        run: |
+          value() { sed -n "s/^$1=\([^ ]*\).*/\1/p" gradle.properties | tr -d '\r'; }
+          $ANDROID_HOME/build-tools/36.0.0/apksigner sign --ks TMessagesProj/config/release.keystore --ks-key-alias "$(value RELEASE_KEY_ALIAS)" \
+            --ks-pass "pass:$(value RELEASE_STORE_PASSWORD)" --key-pass "pass:$(value RELEASE_KEY_PASSWORD)" --out LuxGram-own.apk unsigned.apk
+
+      - uses: actions/upload-artifact@v4
+        if: needs.look.outputs.mode == 'own'
+        with:
+          name: LuxGram-own
+          path: LuxGram-own.apk
+          if-no-files-found: error
+
+  release:
+    name: Give it to everybody
+    needs: [look, build]
+    if: ${{ !cancelled() && (needs.look.outputs.mode == 'attach' || (needs.look.outputs.mode == 'release' && needs.build.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        if: needs.look.outputs.mode == 'release'
+        with:
+          name: apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.look.outputs.build }}
+          VERSION: ${{ needs.look.outputs.version }}
+        run: |
+          export NEWS="$(git log -1 --format=%b | sed '/^Co-Authored-By:/d')"
+          python3 .github/scripts/publish.py android LuxGram.apk "$BUILD" "$VERSION"
