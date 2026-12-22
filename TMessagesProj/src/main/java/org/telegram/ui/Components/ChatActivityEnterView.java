@@ -331,6 +331,12 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         boolean isVideoRecordingPaused();
 
+        default boolean canChangeVideoRecordingVoice() {
+            return false;
+        }
+
+        default void changeVideoRecordingVoice(int voice) {}
+
         void needChangeVideoPreviewState(int state, float seekProgress);
 
         void onSwitchRecordMode(boolean video);
@@ -1657,8 +1663,90 @@ public class ChatActivityEnterView extends FrameLayout implements
             micDrawable = getResources().getDrawable(R.drawable.input_mic).mutate();
             vidDrawable = getResources().getDrawable(R.drawable.input_video).mutate();
 
+            voiceButton = new View(context);
+            voiceButton.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); // see VirtualViewHelper
+            voiceButton.setOnClickListener(v -> showVoices(v));
+            addView(voiceButton, LayoutHelper.createFrame(1, 1));
+            voicePaint.setTextSize(dp(14));
+            voicePaint.setTypeface(AndroidUtilities.bold());
+
             setWillNotDraw(false);
             updateColors();
+        }
+
+        // LuxGram: whose voice speaks. With another voice the button says which one, also before the recording is locked
+        private final View voiceButton;
+        private final TextPaint voicePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF voiceRect = new RectF();
+        private final Paint voiceFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final AnimatedFloat voiceShownT = new AnimatedFloat(this, 0, 220, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private final AnimatedFloat voiceOnT = new AnimatedFloat(this, 0, 260, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private final AnimatedFloat voiceWidthT = new AnimatedFloat(this, 0, 260, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private Drawable voiceDrawable;
+        private String voiceName = "";
+        private int voiceDrawn = -1;
+
+        private boolean voiceClickable() {
+            return sendButtonVisible && !voiceRect.isEmpty() && snapAnimationProgress > .1f && canPickVoice();
+        }
+
+        private void drawVoice(Canvas canvas, float cx, float under, float hidden) {
+            final int voice = com.radolyn.ayugram.LuxChoice.VOICE.value;
+            final float shown = voiceShownT.set(!dictHold() && (voice != 0 || voiceChanging || canPickVoice()));
+            final float scale = shown * lerp(voice != 0 ? 1f : 0f, 1f, snapAnimationProgress) * (1f - hidden) * slideToCancelLockProgress;
+            if (scale <= 0.01f) {
+                voiceRect.setEmpty();
+                voiceButton.layout(0, 0, 0, 0);
+                return;
+            }
+            if (voiceDrawn != voice) {
+                voiceDrawn = voice;
+                voiceDrawable = getResources().getDrawable(com.radolyn.ayugram.LuxVoices.buttonIcon(voice)).mutate();
+                if (voice != 0) voiceName = com.radolyn.ayugram.LuxChoice.VOICE.name(voice);
+                voicePaint.setTextSize(dp(14));
+            }
+            final float on = voiceOnT.set(voice != 0);
+            final float width = voiceWidthT.set(voice != 0 ? voicePaint.measureText(voiceName) + dpf2(14 - 4) : 0);
+            final float r = dpf2(18), bottom = under - dpf2(12);
+            voiceRect.set(cx - r - width, bottom - r * 2, cx + r, bottom);
+            canvas.save();
+            canvas.scale(scale, scale, cx, voiceRect.centerY());
+            if (useGlassDesign) {
+                drawFloatPill(canvas, voiceRect, r, 0, 0, 0, 1f, floatGlass(3));
+            } else {
+                lockShadowDrawable.setBounds(
+                    (int) (voiceRect.left - dpf2(3)), (int) (voiceRect.top - dpf2(3)),
+                    (int) (voiceRect.right + dpf2(3)), (int) (voiceRect.bottom + dpf2(3))
+                );
+                lockShadowDrawable.draw(canvas);
+                canvas.drawRoundRect(voiceRect, r, r, lockBackgroundPaint);
+            }
+            voiceFill.setColor(Theme.multAlpha(getThemedColor(Theme.key_chat_messagePanelVoiceBackground), on));
+            canvas.drawRoundRect(voiceRect, r, r, voiceFill);
+            float alpha = 1f;
+            if (voiceChanging) { // the whole recording is spoken anew
+                alpha = .55f + .45f * (float) Math.cos(SystemClock.uptimeMillis() % 900 / 900f * Math.PI * 2);
+                invalidate();
+            }
+            voicePaint.setColor(Theme.multAlpha(0xFFFFFFFF, on));
+            if (width > 1f) {
+                canvas.save();
+                canvas.clipRect(voiceRect);
+                canvas.drawText(voiceName, voiceRect.left + dpf2(14), voiceRect.centerY() - (voicePaint.ascent() + voicePaint.descent()) / 2f, voicePaint);
+                canvas.restore();
+            }
+            final int half = dp(12), y = Math.round(voiceRect.centerY()), x = Math.round(cx);
+            voiceDrawable.setBounds(x - half, y - half, x + half, y + half);
+            voiceDrawable.setColorFilter(new PorterDuffColorFilter(androidx.core.graphics.ColorUtils.blendARGB(lockPaint.getColor() | 0xFF000000, 0xFFFFFFFF, on), PorterDuff.Mode.SRC_IN));
+            voiceDrawable.setAlpha((int) (255 * alpha));
+            voiceDrawable.draw(canvas);
+            canvas.restore();
+            if (voiceClickable()) {
+                final int slop = dp(5);
+                voiceButton.layout((int) voiceRect.left - slop, (int) voiceRect.top - slop, (int) voiceRect.right + slop, (int) voiceRect.bottom + slop);
+            } else {
+                voiceButton.layout(0, 0, 0, 0);
+            }
         }
 
         public void showTooltipIfNeed() {
@@ -2141,6 +2229,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 periodDrawable.draw(canvas);
                 canvas.restore();
             }
+            drawVoice(canvas, cx, onceVisible ? lerp(cy, onceRect.top, snapAnimationProgress) : cy, 1f - controlsScale * (1f - exitTransition));
             drawNewVoiceOverlay(canvas);
         }
 
@@ -2615,7 +2704,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         // [DICTATION] the hold pills' backdrop: pure blur (a colourless provider — the composer island's provider paints
         // a near-opaque fill that hid the blur); the tint + rim + shadow are drawn by drawFloatPill
-        private final BlurredBackgroundDrawable[] floatGlass = new BlurredBackgroundDrawable[3]; // lock, pause, →A
+        private final BlurredBackgroundDrawable[] floatGlass = new BlurredBackgroundDrawable[4]; // lock, pause, →A, the voice
         private final org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider floatGlassColors = new org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider() {
             @Override public int getShadowColor() { return 0; }
             @Override public int getBackgroundColor() { return 0; }
@@ -2772,6 +2861,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                         dictTogglePause();
                         return true;
                     }
+                    if (voiceChanging) { // in a moment
+                        pausePressed = oncePressed = false;
+                        return true;
+                    }
                     if (isInVideoMode()) {
                         if (slideText != null) {
                             slideText.setEnabled(false);
@@ -2866,6 +2959,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (onceVisible && (recordCircle != null && snapAnimationProgress > .1f) && onceRect.contains(x, y)) {
                     return 4;
                 }
+                if (voiceClickable() && voiceRect.contains(x, y)) {
+                    return 5;
+                }
                 return HOST_ID;
             }
 
@@ -2876,6 +2972,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 if (onceVisible && (recordCircle != null && snapAnimationProgress > .1f)) {
                     list.add(4);
+                }
+                if (voiceClickable()) {
+                    list.add(5);
                 }
             }
 
@@ -2889,14 +2988,76 @@ public class ChatActivityEnterView extends FrameLayout implements
                     rect.set((int) onceRect.left, (int) onceRect.top, (int) onceRect.right, (int) onceRect.bottom);
                     info.setBoundsInParent(rect);
                     info.setText(getString(voiceOnce ? R.string.AccActionOnceDeactivate : R.string.AccActionOnceActivate));
+                } else if (id == 5) {
+                    rect.set((int) voiceRect.left, (int) voiceRect.top, (int) voiceRect.right, (int) voiceRect.bottom);
+                    info.setBoundsInParent(rect);
+                    info.setText(com.radolyn.ayugram.LuxVoices.describe());
+                    info.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
                 }
             }
 
             @Override
             protected boolean onPerformActionForVirtualView(int id, int action, @Nullable Bundle args) {
+                if (id == 5 && action == AccessibilityNodeInfoCompat.ACTION_CLICK) {
+                    voiceButton.performClick();
+                }
                 return true;
             }
         }
+    }
+
+    // LuxGram: another voice for what is recorded now, see AudioRecordingSession.setVoice and RoundVideoSession.restartWithVoice
+    private boolean voiceChanging;
+    private float voiceKeptLeft, voiceKeptRight = 1f;
+    private Runnable afterVoice;
+
+    private boolean canPickVoice() {
+        return isInVideoMode() ? delegate != null && delegate.canChangeVideoRecordingVoice() : MediaController.getInstance().isVoiceChangeable();
+    }
+
+    private void showVoices(View anchor) {
+        if (voiceChanging || sizeNotifierLayout == null || !canPickVoice()) return;
+        com.radolyn.ayugram.LuxVoices.show(sizeNotifierLayout, resourcesProvider, anchor, this::changeVoice);
+    }
+
+    private void changeVoice(int voice) {
+        final com.radolyn.ayugram.LuxChoice chosen = com.radolyn.ayugram.LuxChoice.VOICE;
+        if (voice == chosen.value || voiceChanging) return;
+        final boolean paused = audioToSend != null;
+        if (isInVideoMode() && (recordingAudioVideo || videoToSendMessageObject != null)) {
+            if (videoToSendMessageObject == null) delegate.changeVideoRecordingVoice(voice);
+        } else if (recordingAudioVideo || paused) {
+            final MediaController controller = MediaController.getInstance();
+            final boolean can = controller.canChangeRecordingVoice();
+            if (paused && can) {
+                if (audioTimelineView != null) {
+                    audioTimelineView.setPlaying(false);
+                    voiceKeptLeft = audioTimelineView.getAudioLeft();
+                    voiceKeptRight = audioTimelineView.getAudioRight();
+                }
+                final MessageObject playing = controller.getPlayingMessageObject();
+                if (playing != null && playing == audioToSendMessageObject) {
+                    controller.cleanupPlayer(true, true);
+                }
+            }
+            if (!controller.setRecordingVoice(voice)) {
+                if (parentFragment != null) {
+                    BulletinFactory.of(parentFragment).createSimpleBulletin(getContext().getDrawable(com.radolyn.ayugram.LuxVoices.buttonIcon(0)), can || !recordingAudioVideo && !controller.isRecordingPaused()
+                        ? com.radolyn.ayugram.LuxVoices.notNow() : com.radolyn.ayugram.LuxVoices.tooLong()).show();
+                }
+                return;
+            }
+            voiceChanging = paused;
+            chosen.set(voice);
+        } else {
+            chosen.set(voice); // it was sent meanwhile
+        }
+        if (controlsView != null) controlsView.invalidate();
+    }
+
+    private void forgetVoiceChange() {
+        voiceChanging = false;
+        afterVoice = null;
     }
 
     private float scale;
@@ -5547,6 +5708,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void resetRecordedState() {
+        forgetVoiceChange();
         if (audioTimelineView != null) {
             audioTimelineView.setPlaying(false);
         }
@@ -11770,6 +11932,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         final boolean allowConfirmFinal = allowConfirm && !animatorEphemeralMessageVisibility.getValue();
 
         final Runnable send = () -> {
+            if (voiceChanging) { // it goes as soon as the other voice has said everything
+                afterVoice = () -> sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, payStars, allowConfirm);
+                return;
+            }
             if (slowModeTimer == Integer.MAX_VALUE && !isInScheduleMode()) {
                 if (delegate != null) {
                     delegate.scrollToSendingMessage();
@@ -18185,6 +18351,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             pausePreviewPendingUntil = 0; // [VOICE-PAUSE-FLICKER]
+            if (voiceChanging) {
+                forgetVoiceChange();
+                if (id == NotificationCenter.recordStartError) AndroidUtilities.runOnUIThread(this::resetRecordedState);
+            }
             if (recordingAudioVideo) {
                 recordingAudioVideo = false;
                 if (id == NotificationCenter.recordStopped) {
@@ -18216,6 +18386,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             boolean audio = (Boolean) args[1];
+            forgetVoiceChange();
             isInVideoMode = !audio;
             if (audioVideoSendButton != null) {
                 audioVideoSendButton.setState(audio ? ChatActivityEnterViewAnimatedIconView.State.VOICE : ChatActivityEnterViewAnimatedIconView.State.VIDEO, true);
@@ -18336,6 +18507,19 @@ public class ChatActivityEnterView extends FrameLayout implements
                         attachButton.setScaleY(0);
                     }
                     millisecondsRecorded = (long) (duration * 1000L);
+                    final boolean voiceChanged = voiceChanging && !fromDraft;
+                    if (voiceChanged) {
+                        left = voiceKeptLeft;
+                        right = voiceKeptRight;
+                        recordDeleteImageView.setAlpha(1f);
+                        recordDeleteImageView.setScaleX(1f);
+                        recordDeleteImageView.setScaleY(1f);
+                        voiceChanging = false;
+                        if (afterVoice != null) {
+                            AndroidUtilities.runOnUIThread(afterVoice);
+                            afterVoice = null;
+                        }
+                    }
                     audioTimelineView.init(audioToSendPath, duration, waveform, left, right);
                     checkSendButton(false);
                     if (fromDraft) {

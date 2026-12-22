@@ -48,13 +48,15 @@ final class AudioCapture {
     private static final long OUTPUT_FLUSH_INTERVAL_MS = 100L;
     private static final long PROGRESS_INTERVAL_MS = 32L;
 
-    private final File outputFile;
+    private File outputFile;
     private final File prefixFile;
     private final long prefixStartMs;
     private final long prefixEndMs;
     private final AudioRecordingSession.NoiseSuppression noiseSuppression;
     private final AudioRecorderDiagnostics diagnostics;
-    private final Callback callback;
+    private volatile Callback callback;
+    private final VoiceChanger.Keeper voice;
+    private final RecordedSound sound;
     private final HandlerThread captureThread;
     private final Handler captureHandler;
     private final HandlerThread encoderThread;
@@ -75,6 +77,11 @@ final class AudioCapture {
             .order(ByteOrder.nativeOrder());
     private AudioRecorderNative encoder;
     private AudioNoiseSuppressor noiseSuppressor;
+    /** LuxGram: null for the own voice. */
+    private VoiceChanger changer;
+    /** What goes to the encoder next, only whole frames until the end. */
+    private final ByteBuffer outputBuffer = ByteBuffer.allocateDirect(FRAME_BYTES)
+            .order(ByteOrder.nativeOrder());
     private Exception encoderFailure;
     private boolean encodingFinished;
     private long lastFlushMs;
@@ -94,9 +101,13 @@ final class AudioCapture {
             long prefixStartMs,
             long prefixEndMs,
             @NonNull AudioRecordingSession.NoiseSuppression noiseSuppression,
+            @NonNull VoiceChanger.Keeper voice,
+            @NonNull RecordedSound sound,
             @NonNull AudioRecorderDiagnostics diagnostics,
             @NonNull Callback callback
     ) {
+        this.voice = voice;
+        this.sound = sound;
         this.outputFile = outputFile;
         this.prefixFile = prefixFile;
         this.prefixStartMs = prefixStartMs;
@@ -122,6 +133,154 @@ final class AudioCapture {
         if (!captureStopped) {
             captureHandler.postAtFrontOfQueue(() -> stopCapture(null));
         }
+    }
+
+    /**
+     * LuxGram: the microphone goes on, but everything recorded so far is spoken anew by the voice that was just chosen,
+     * into another file. The file with the voice before is deleted.
+     */
+    void changeVoice(@NonNull File newFile, @NonNull Callback newCallback) {
+        encoderHandler.post(() -> {
+            callback = newCallback;
+            if (encoderFailure != null || encodingFinished) {
+                sound.letGo();
+                return;
+            }
+            try {
+                long startedAtMs = SystemClock.elapsedRealtime();
+                closeEncoder();
+                if (outputFile.exists() && !outputFile.delete()) {
+                    diagnostics.log("the file with the other voice was not deleted");
+                }
+                outputFile = newFile;
+                openEncoder(null, 0L, -1L);
+                speakRecorded();
+                diagnostics.log("voice changed: samples=" + sound.samples()
+                        + ", elapsedMs=" + (SystemClock.elapsedRealtime() - startedAtMs));
+            } catch (Throwable error) {
+                failEncoder(error);
+            } finally {
+                sound.letGo();
+            }
+        });
+    }
+
+    /** LuxGram: the same for a recording that is paused. Not on the main thread. */
+    static void speak(
+            @NonNull File file,
+            @NonNull VoiceChanger.Keeper voice,
+            @NonNull RecordedSound sound,
+            @NonNull AudioRecorderDiagnostics diagnostics
+    ) {
+        final AudioCapture speaker = new AudioCapture(file, voice, sound, diagnostics);
+        try {
+            speaker.openEncoder(null, 0L, -1L);
+            speaker.speakRecorded();
+            speaker.finishVoice();
+            if (!speaker.encoder.finish()) {
+                throw new IllegalStateException("Unable to finalize native Opus recorder");
+            }
+        } finally {
+            speaker.closeEncoder();
+        }
+    }
+
+    private AudioCapture(
+            @NonNull File file,
+            @NonNull VoiceChanger.Keeper voice,
+            @NonNull RecordedSound sound,
+            @NonNull AudioRecorderDiagnostics diagnostics
+    ) {
+        outputFile = file;
+        this.voice = voice;
+        this.sound = sound;
+        this.diagnostics = diagnostics;
+        prefixFile = null;
+        prefixStartMs = 0L;
+        prefixEndMs = -1L;
+        noiseSuppression = AudioRecordingSession.NoiseSuppression.DISABLED;
+        captureThread = encoderThread = null;
+        captureHandler = encoderHandler = null;
+    }
+
+    private void speakRecorded() {
+        final ByteBuffer pcm = ByteBuffer.allocateDirect(FRAME_BYTES).order(ByteOrder.nativeOrder());
+        int count;
+        for (int at = 0; (count = sound.read(at, pcm, FRAME_BYTES)) > 0; at += count / 2) {
+            write(pcm, count);
+        }
+    }
+
+    private void openEncoder(@Nullable File prefix, long prefixStartMs, long prefixEndMs) {
+        encoder = AudioRecorderNative.create(
+                outputFile,
+                SAMPLE_RATE,
+                prefix,
+                prefixStartMs,
+                prefixEndMs
+        );
+        if (encoder == null) {
+            throw new IllegalStateException("Unable to initialize native Opus recorder");
+        }
+        outputBuffer.clear();
+        changer = voice.next(SAMPLE_RATE);
+    }
+
+    private void closeEncoder() {
+        if (changer != null) {
+            changer.recycle();
+            changer = null;
+        }
+        if (encoder != null) {
+            encoder.recycle();
+            encoder = null;
+        }
+    }
+
+    /** Through the chosen voice to the encoder. */
+    private void write(@NonNull ByteBuffer pcm, int byteCount) {
+        if (changer != null) {
+            changer.push(pcm, byteCount / 2);
+            while (changer.ready() >= FRAME_SAMPLES) {
+                writeToEncoder(changer.pull(outputBuffer, FRAME_SAMPLES) * 2);
+            }
+            return;
+        }
+        final ByteBuffer source = pcm.duplicate();
+        source.position(0);
+        source.limit(byteCount);
+        while (source.hasRemaining()) {
+            source.limit(Math.min(byteCount, source.position() + outputBuffer.remaining()));
+            outputBuffer.put(source);
+            source.limit(byteCount);
+            if (!outputBuffer.hasRemaining()) {
+                writeToEncoder(FRAME_BYTES);
+                outputBuffer.clear();
+            }
+        }
+    }
+
+    /** The last moment of the recording. */
+    private void finishVoice() {
+        if (changer != null) {
+            changer.finish();
+            while (changer.ready() > 0) {
+                writeToEncoder(changer.pull(outputBuffer, FRAME_SAMPLES) * 2);
+            }
+            voice.keep(changer);
+        } else if (outputBuffer.position() > 0) {
+            writeToEncoder(outputBuffer.position());
+        }
+        outputBuffer.clear();
+    }
+
+    private void writeToEncoder(int byteCount) {
+        outputBuffer.position(0);
+        outputBuffer.limit(byteCount);
+        if (encoder == null || encoder.writeFrame(outputBuffer, byteCount) == 0) {
+            throw new IllegalStateException("Native Opus encoding failed");
+        }
+        outputBuffer.clear();
     }
 
     private void startCapture() {
@@ -231,16 +390,7 @@ final class AudioCapture {
     private void startEncoder() {
         try {
             long startedAtMs = SystemClock.elapsedRealtime();
-            encoder = AudioRecorderNative.create(
-                    outputFile,
-                    SAMPLE_RATE,
-                    prefixFile,
-                    prefixStartMs,
-                    prefixEndMs
-            );
-            if (encoder == null) {
-                throw new IllegalStateException("Unable to initialize native Opus recorder");
-            }
+            openEncoder(prefixFile, prefixStartMs, prefixEndMs);
             if (noiseSuppression == AudioRecordingSession.NoiseSuppression.RNNOISE) {
                 noiseSuppressor = AudioNoiseSuppressor.create();
                 if (noiseSuppressor == null) {
@@ -331,9 +481,8 @@ final class AudioCapture {
             frameBuffer.position(0);
             frameBuffer.limit(byteCount);
         }
-        if (encoder == null || encoder.writeFrame(frameBuffer, byteCount) == 0) {
-            throw new IllegalStateException("Native Opus encoding failed");
-        }
+        sound.add(frameBuffer, byteCount);
+        write(frameBuffer, byteCount);
     }
 
     private void finishEncoding(long samples, @Nullable Exception captureFailure) {
@@ -345,12 +494,19 @@ final class AudioCapture {
                 encodeFrame(frameBuffer.position());
                 frameBuffer.clear();
             }
+            if (failure == null && encoder != null) {
+                finishVoice();
+            }
         } catch (Throwable error) {
             failure = asException(error);
         } finally {
             if (noiseSuppressor != null) {
                 noiseSuppressor.recycle();
                 noiseSuppressor = null;
+            }
+            if (changer != null) {
+                changer.recycle();
+                changer = null;
             }
             if (encoder != null) {
                 try {

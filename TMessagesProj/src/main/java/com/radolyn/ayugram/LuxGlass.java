@@ -28,7 +28,7 @@ import java.util.Collections;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 /**
- * The background of a popup menu in the styles with a scene: glass that shows what is behind it out of focus. The picture
+ * The background of a popup menu in the styles with a scene and wherever {@link LuxLiquid} is on: glass that shows what is behind it out of focus. The picture
  * behind is taken once, when the menu opens. In the other styles it is the plain background that Telegram draws.
  */
 public final class LuxGlass extends Drawable implements View.OnAttachStateChangeListener {
@@ -54,12 +54,16 @@ public final class LuxGlass extends Drawable implements View.OnAttachStateChange
     }
 
     public static Drawable wrap(Drawable plain, View owner) {
-        return plain == null || LuxStyle.current() < 0 ? plain : new LuxGlass(plain, owner);
+        return plain == null || LuxStyle.current() < 0 && !LuxLiquid.on() ? plain : new LuxGlass(plain, owner);
+    }
+
+    private static boolean seen() {
+        return LuxScene.on() || LuxLiquid.on();
     }
 
     @Override
     public void onViewAttachedToWindow(@NonNull View view) {
-        if (!LuxScene.on()) {
+        if (!seen()) {
             return;
         }
         final View root = view.getRootView();
@@ -87,7 +91,7 @@ public final class LuxGlass extends Drawable implements View.OnAttachStateChange
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        if (!LuxScene.on()) {
+        if (!seen()) {
             plain.draw(canvas);
             return;
         }

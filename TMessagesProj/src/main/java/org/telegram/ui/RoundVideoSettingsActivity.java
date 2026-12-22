@@ -38,7 +38,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
     private static final int ROW_PROBE = 4;
 
     /** 0 is the bitrate of the phone's own camera. */
-    private static final int[] BITRATES = {0, 8_000_000, 4_000_000, 2_000_000, 1_200_000, 750_000};
+    private static final int[] BITRATES = {0, 20_000_000, 12_000_000, 8_000_000, 4_000_000, 2_000_000, 1_200_000, 750_000};
 
     private LuxPreview.Camera preview;
     private LuxTiles shape, resolution, frames, bitrate, camera;
@@ -87,15 +87,15 @@ public class RoundVideoSettingsActivity extends LuxFragment {
         final String mbps = t("Mbps", "Мбит/с");
         bitrate = own(new LuxTiles(context, getResourceProvider(), t("Bitrate", "Битрейт"),
                 t("How much data each second of the video gets. “Max” is as much as the phone's own camera gives.",
-                        "Сколько данных достаётся каждой секунде видео. «Макс.» даёт столько же, сколько родная камера телефона."), 3,
+                        "Сколько данных достаётся каждой секунде видео. «Макс.» даёт столько же, сколько родная камера телефона."), 4,
                 () -> {
                     for (int i = 0; i < BITRATES.length; i++) {
                         if (BITRATES[i] == SharedSettings.roundVideoVideoBitrate.get()) return i;
                     }
                     return 0;
                 })
-                .fill(null, new String[]{t("Max", "Макс."), "8", "4", "2", "1.2", "0.75"},
-                        new String[]{t("like the camera", "как у камеры"), mbps, mbps, mbps, mbps, mbps}, null, answer -> {
+                .fill(null, new String[]{t("Max", "Макс."), "20", "12", "8", "4", "2", "1.2", "0.75"},
+                        new String[]{t("like the camera", "как у камеры"), mbps, mbps, mbps, mbps, mbps, mbps, mbps}, null, answer -> {
                             SharedSettings.roundVideoVideoBitrate.set(BITRATES[answer]);
                             changed();
                         }));

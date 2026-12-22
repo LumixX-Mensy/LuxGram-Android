@@ -236,6 +236,10 @@ target_sources(${NATIVE_LIB} PRIVATE tinylid_jni.c)
 # [DICTATION] tinyasr: speech recognition for en / ru / uk (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinyasr_jni.c)
 
+# LuxGram: another voice for voice messages and video messages. It works while something is recorded, so it has to be quick.
+target_sources(${NATIVE_LIB} PRIVATE lux/lux_voice.cpp lux/lux_voice_jni.cpp)
+set_property(SOURCE lux/lux_voice.cpp APPEND PROPERTY COMPILE_OPTIONS -O3)
+
 # Compile JNI directly into the shared library so archive extraction cannot drop its exports.
 set(PRISMA_BRIDGE_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/prisma/bridge/PrismaEngine.cpp"

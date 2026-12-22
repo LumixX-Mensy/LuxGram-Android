@@ -376,7 +376,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         backgroundPaddings = new Rect();
         if (progressStyle != ALERT_TYPE_SPINNER || blurredBackground) {
             shadowDrawable = context.getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
-            blurOpacity = progressStyle == ALERT_TYPE_SPINNER ? 0.55f : (isDark ? com.radolyn.ayugram.LuxScene.glass() ? 0.52f : 0.80f : 0.985f);
+            blurOpacity = progressStyle == ALERT_TYPE_SPINNER ? 0.55f : (isDark ? com.radolyn.ayugram.LuxLiquid.on() ? 0.52f : 0.80f : 0.985f);
             shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
             shadowDrawable.getPadding(backgroundPaddings);
         }

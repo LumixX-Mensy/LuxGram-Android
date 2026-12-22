@@ -5805,6 +5805,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                     fullUsers.put(user.id, userFull);
+                    com.radolyn.ayugram.LuxBadge.learn(currentAccount, user.id, userFull.about);
                     final boolean contactBlockedChanged = syncUserContactBlocked(user.id, userFull);
                     getTranslateController().updateDialogFull(user.id);
                     StarsController.getInstance(currentAccount).invalidateProfileGifts(userFull);
@@ -5893,6 +5894,7 @@ public class MessagesController extends BaseController implements NotificationCe
         getConnectionsManager().sendRequest(request, (response, error) -> {
             if (error == null) {
                 TLRPC.messages_Messages messagesRes = (TLRPC.messages_Messages) response;
+                getMessagesStorage().luxRestoreOnce(messagesRes.messages);
 
                 LongSparseArray<TLRPC.User> usersLocal = new LongSparseArray<>();
                 for (int a = 0; a < messagesRes.users.size(); a++) {
@@ -6416,7 +6418,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
                 if (taskMedia != null) {
-                    final boolean checkViewer = SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible();
+                    final boolean checkViewer = !com.radolyn.ayugram.ExtraOption.KEEP_ONCE.on && SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible();
                     final MessageObject viewerObject = checkViewer ? SecretMediaViewer.getInstance().getCurrentMessageObject() : null;
                     for (int a = 0, N = taskMedia.size(); a < N; a++) {
                         long dialogId = taskMedia.keyAt(a);
@@ -8620,6 +8622,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
             if (info != null) {
+                com.radolyn.ayugram.LuxBadge.learn(currentAccount, user.id, info.about);
                 if (fullUsers.get(user.id) == null) {
                     fullUsers.put(user.id, info);
                     getTranslateController().updateDialogFull(user.id);
@@ -10110,6 +10113,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         if (!isCache) {
+            getMessagesStorage().luxRestoreOnce(messagesRes.messages);
             ImageLoader.saveMessagesThumbs(messagesRes.messages);
         }
         final boolean isInitialLoading = offset_date == 0 && max_id == 0;
@@ -12579,6 +12583,12 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void markMessageContentAsRead(MessageObject messageObject) {
         if (messageObject.scheduled) {
+            return;
+        }
+        if (com.radolyn.ayugram.LuxOnce.keeps(messageObject)) { // LuxGram: it burns only when the user wants that
+            if (messageObject.messageOwner.mentioned) {
+                getMessagesStorage().markMentionMessageAsRead(-messageObject.messageOwner.peer_id.channel_id, messageObject.getId(), messageObject.getDialogId());
+            }
             return;
         }
         ArrayList<Integer> arrayList = new ArrayList<>();
@@ -17742,6 +17752,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     message.attachPath = "";
                 }
 
+                getMessagesStorage().luxRestoreOnce(new ArrayList<>(Collections.singletonList(message)));
                 ImageLoader.saveMessageThumbs(message);
                 AndroidUtilities.runOnUIThread(() -> {
                     getSendMessagesHelper().onMessageEdited(message);
@@ -22119,9 +22130,8 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     }
 
-    /** The Calls main tab takes the place of Settings: the user turned it on, and News are not there instead. */
     public boolean callsTabShown() {
-        return getUserConfig().showCallsTab && !newsFeedAllowed();
+        return com.radolyn.ayugram.LuxTabs.isShown(currentAccount, com.radolyn.ayugram.LuxTabs.CALLS);
     }
 
     /** The speech_to_text app config: on-device speech recognition offered to this user. */

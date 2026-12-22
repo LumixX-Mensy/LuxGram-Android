@@ -4,6 +4,7 @@
  */
 package com.radolyn.ayugram;
 
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
@@ -125,6 +126,30 @@ public final class AyuGhost {
                 ConnectionsManager.getInstance(account).sendRequest(status, (response, error) -> {});
             }
         }
+    }
+
+    /** Tells the sender on purpose that a voice message was heard or a disappearing photo was opened. */
+    static void readContents(int account, long dialogId, int id) {
+        final MessagesController controller = MessagesController.getInstance(account);
+        final TLRPC.InputChannel channel = DialogObject.isChatDialog(dialogId) && ChatObject.isChannel(controller.getChat(-dialogId)) ? controller.getInputChannel(-dialogId) : null;
+        final TLObject request;
+        if (channel != null) {
+            final TLRPC.TL_channels_readMessageContents req = new TLRPC.TL_channels_readMessageContents();
+            req.channel = channel;
+            req.id.add(id);
+            request = req;
+        } else {
+            final TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
+            req.id.add(id);
+            request = req;
+        }
+        allowed.add(request);
+        ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> {
+            if (response instanceof TLRPC.TL_messages_affectedMessages) {
+                final TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+                controller.processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
+            }
+        });
     }
 
     /** Sends a read receipt on purpose, whatever ghost mode says. */

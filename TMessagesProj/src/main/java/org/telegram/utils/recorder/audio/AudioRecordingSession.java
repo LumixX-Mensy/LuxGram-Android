@@ -171,6 +171,13 @@ public final class AudioRecordingSession {
         private long minimumDurationMs = DEFAULT_MINIMUM_DURATION_MS;
         private long maximumDurationMs;
         private NoiseSuppression noiseSuppression = NoiseSuppression.DISABLED;
+        private int voice;
+
+        /** LuxGram: 0 is the own voice, see LuxChoice.VOICE. */
+        public Builder setVoice(int value) {
+            voice = value;
+            return this;
+        }
         private boolean previewPlaybackEnabled = true;
         private Listener listener;
         private OutputListener outputListener;
@@ -416,6 +423,8 @@ public final class AudioRecordingSession {
     private final long minimumDurationMs;
     private final long maximumDurationMs;
     private final NoiseSuppression noiseSuppression;
+    private final VoiceChanger.Keeper voice;
+    private final RecordedSound sound = new RecordedSound();
     private final boolean previewPlaybackEnabled;
     private final Listener listener;
     private final OutputListener outputListener;
@@ -481,6 +490,7 @@ public final class AudioRecordingSession {
         minimumDurationMs = builder.minimumDurationMs;
         maximumDurationMs = builder.maximumDurationMs;
         noiseSuppression = builder.noiseSuppression;
+        voice = new VoiceChanger.Keeper(builder.voice);
         previewPlaybackEnabled = builder.previewPlaybackEnabled;
         listener = builder.listener;
         outputListener = builder.outputListener;
@@ -532,6 +542,58 @@ public final class AudioRecordingSession {
         releasePlayer();
         setState(State.RESUMING);
         rebuildPrefixAndResume();
+        return true;
+    }
+
+    /** LuxGram: the voice can be changed until the recording is sent, but not when it is very long. */
+    @MainThread
+    public boolean canChangeVoice() {
+        requireMainThread();
+        return (state == State.RECORDING && capture != null || state == State.PREVIEWING) && sound.isComplete();
+    }
+
+    /**
+     * LuxGram: the whole recording is spoken by this voice, also what was recorded before. A paused recording gets a new
+     * preview, see {@link Listener#onPreviewReady}.
+     */
+    @MainThread
+    public boolean setVoice(int value) {
+        requireMainThread();
+        if (voice.getVoice() == value) return true;
+        if (!canChangeVoice() || !sound.hold()) return false;
+        diagnostics.log("voice requested in state=" + state);
+        if (state == State.RECORDING) {
+            voice.setVoice(value);
+            invalidateCurrentOutput(OutputInvalidationReason.REBUILT);
+            final OutputGeneration generation = createOutputGeneration();
+            capture.changeVoice(generation.file, createCaptureCallback(captureToken, generation));
+            return true;
+        }
+        releasePlayer();
+        setState(State.PAUSING);
+        voice.setVoice(value);
+        final OutputGeneration previous = outputGeneration;
+        invalidateCurrentOutput(OutputInvalidationReason.REBUILT);
+        final OutputGeneration generation = createOutputGeneration();
+        fileExecutor.execute(() -> {
+            try {
+                final long startedAtMs = SystemClock.elapsedRealtime();
+                AudioCapture.speak(generation.file, voice, sound, diagnostics);
+                diagnostics.log("voice changed in the preview: samples=" + sound.samples()
+                        + ", elapsedMs=" + (SystemClock.elapsedRealtime() - startedAtMs));
+                if (previous != null && previous.file.exists() && !previous.file.delete()) {
+                    diagnostics.log("the file with the other voice was not deleted");
+                }
+                announceBytes(generation, generation.file.length());
+                mainHandler.post(() -> {
+                    if (state == State.PAUSING) preparePreview();
+                });
+            } catch (Throwable error) {
+                mainHandler.post(() -> fail(asException(error)));
+            } finally {
+                sound.letGo();
+            }
+        });
         return true;
     }
 
@@ -731,38 +793,44 @@ public final class AudioRecordingSession {
                 prefixStartMs,
                 prefixEndMs,
                 noiseSuppression,
+                voice,
+                sound,
                 diagnostics,
-                new AudioCapture.Callback() {
-                    @Override
-                    public void onStarted() {
-                        mainHandler.post(() -> onCaptureStarted(token));
-                    }
-
-                    @Override
-                    public void onProgress(long capturedSamples, double amplitude) {
-                        mainHandler.post(() -> onCaptureProgress(token, capturedSamples, amplitude));
-                    }
-
-                    @Override
-                    public void onOutputCommitted(long committedFileSize) {
-                        announceBytes(generation, committedFileSize);
-                    }
-
-                    @Override
-                    public void onStopped(long capturedSamples, long finalFileSize) {
-                        announceBytes(generation, finalFileSize);
-                        mainHandler.post(() -> onCaptureStopped(token, capturedSamples));
-                    }
-
-                    @Override
-                    public void onError(@NonNull Exception error) {
-                        mainHandler.post(() -> onCaptureError(token, error));
-                    }
-                }
+                createCaptureCallback(token, generation)
         );
         capture = nextCapture;
         activeSegmentSamples = 0L;
         nextCapture.start();
+    }
+
+    private AudioCapture.Callback createCaptureCallback(long token, @NonNull OutputGeneration generation) {
+        return new AudioCapture.Callback() {
+            @Override
+            public void onStarted() {
+                mainHandler.post(() -> onCaptureStarted(token));
+            }
+
+            @Override
+            public void onProgress(long capturedSamples, double amplitude) {
+                mainHandler.post(() -> onCaptureProgress(token, capturedSamples, amplitude));
+            }
+
+            @Override
+            public void onOutputCommitted(long committedFileSize) {
+                announceBytes(generation, committedFileSize);
+            }
+
+            @Override
+            public void onStopped(long capturedSamples, long finalFileSize) {
+                announceBytes(generation, finalFileSize);
+                mainHandler.post(() -> onCaptureStopped(token, capturedSamples));
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                mainHandler.post(() -> onCaptureError(token, error));
+            }
+        };
     }
 
     private void onCaptureStarted(long token) {
@@ -878,6 +946,7 @@ public final class AudioRecordingSession {
         long selectedEndMs = trimEndMs;
         boolean wholeSource = selectedEndMs >= samplesToMs(retainedSamples);
         invalidateCurrentOutput(OutputInvalidationReason.REBUILT);
+        sound.trim(msToSamples(selectedStartMs), wholeSource ? Long.MAX_VALUE : msToSamples(selectedEndMs));
         retainedSamples = msToSamples(selectedEndMs - selectedStartMs);
         trimStartMs = 0L;
         trimEndMs = samplesToMs(retainedSamples);
@@ -1160,6 +1229,7 @@ public final class AudioRecordingSession {
         if (state == newState) return;
         State previous = state;
         state = newState;
+        if (newState == State.COMPLETED || newState == State.RELEASED || newState == State.ERROR) sound.clear();
         diagnostics.log("state: " + previous + " -> " + newState
                 + ", durationMs=" + samplesToMs(retainedSamples + activeSegmentSamples));
         notifyState();

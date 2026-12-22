@@ -129,6 +129,12 @@ public abstract class InstantCameraViewBase extends FrameLayout {
     /** Returns whether recording is paused or changing pause state. */
     public abstract boolean isPaused();
 
+    /** LuxGram: only while something is recorded, a paused video keeps its voice. */
+    public abstract boolean canChangeVoice();
+
+    /** LuxGram: the video begins again with this voice, see LuxChoice.VOICE. */
+    public abstract void changeVoice(int voice);
+
     /** Opens the camera UI and starts the selected implementation. */
     public abstract void showCamera(boolean fromPaused);
 

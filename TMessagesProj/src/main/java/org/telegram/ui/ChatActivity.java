@@ -2380,6 +2380,18 @@ public class ChatActivity extends BaseFragment implements
         }
 
         @Override
+        public boolean canChangeVideoRecordingVoice() {
+            return instantCameraView != null && instantCameraView.canChangeVoice();
+        }
+
+        @Override
+        public void changeVideoRecordingVoice(int voice) {
+            if (instantCameraView != null) {
+                instantCameraView.changeVoice(voice);
+            }
+        }
+
+        @Override
         public void needStartRecordVideo(int state, boolean notify, int scheduleDate, int scheduleRepeatPeriod, int ttl, long effectId, long stars) {
             checkInstantCameraView();
             if (instantCameraView != null) {
@@ -16477,6 +16489,15 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private Runnable sendSecretMessageRead(MessageObject messageObject, boolean readNow) {
+        com.radolyn.ayugram.LuxOnce.saveOpened(this, messageObject);
+        if (com.radolyn.ayugram.LuxOnce.keeps(messageObject)) { // LuxGram: it stays, and the sender learns nothing unless the user wants that
+            final Runnable burn = com.radolyn.ayugram.LuxOnce.burnOpened(this, messageObject);
+            if (readNow && burn != null) {
+                burn.run();
+                return null;
+            }
+            return burn;
+        }
         if (messageObject == null || messageObject.isOut() || !messageObject.isSecretMedia() || messageObject.messageOwner.destroyTime != 0 || messageObject.messageOwner.ttl <= 0) {
             return null;
         }
@@ -16506,6 +16527,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private Runnable sendSecretMediaDelete(MessageObject messageObject) {
+        if (com.radolyn.ayugram.LuxOnce.keeps(messageObject)) {
+            return null;
+        }
         if (messageObject == null || messageObject.isOut() || !messageObject.isSecretMedia() || messageObject.messageOwner.ttl != 0x7FFFFFFF) {
             return null;
         }
@@ -20823,11 +20847,11 @@ public class ChatActivity extends BaseFragment implements
                 if (!TextUtils.isEmpty(currentUser.phone)) {
                     avatarContainer.setTitle(PhoneFormat.getInstance().format("+" + currentUser.phone), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);
                 } else {
-                    avatarContainer.setTitle(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);
+                    avatarContainer.setTitle(com.radolyn.ayugram.LuxBadge.add(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser), currentUser.scam, currentUser.fake, spam, currentUser.verified, premium, emojiStatus, animated);
                 }
             } else {
                 final boolean spam = isSpamMarkedDialog();
-                avatarContainer.setTitle(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser.scam, currentUser.fake, spam, currentUser.verified, !spam && getMessagesController().isPremiumUser(currentUser), !spam && !titleEmojiStatusHidden && !MessagesController.isSupportUser(currentUser) ? currentUser.emoji_status : null, animated);
+                avatarContainer.setTitle(com.radolyn.ayugram.LuxBadge.add(AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(UserObject.getUserName(currentUser))), currentUser), currentUser.scam, currentUser.fake, spam, currentUser.verified, !spam && getMessagesController().isPremiumUser(currentUser), !spam && !titleEmojiStatusHidden && !MessagesController.isSupportUser(currentUser) ? currentUser.emoji_status : null, animated);
             }
         }
         setParentActivityTitle(avatarContainer.getTitleTextView().getText());
@@ -24991,6 +25015,9 @@ public class ChatActivity extends BaseFragment implements
                 MessageObject currentMessage = messagesDict[0].get(mid);
                 if (currentMessage != null) {
                     currentMessage.setContentIsRead();
+                    if (com.radolyn.ayugram.LuxOnce.contentRead(currentMessage) && chatAdapter != null) {
+                        chatAdapter.updateRowWithMessageObject(currentMessage, false, false);
+                    }
                     if (currentMessage.messageOwner.mentioned) {
                         newMentionsCount--;
                         if (newMentionsCount <= 0) {
@@ -35811,6 +35838,14 @@ public class ChatActivity extends BaseFragment implements
             }
             case com.radolyn.ayugram.AyuMessageMenu.OPTION_DETAILS: {
                 com.radolyn.ayugram.MessageDetails.show(this, selectedObject);
+                break;
+            }
+            case com.radolyn.ayugram.AyuMessageMenu.OPTION_BURN: {
+                com.radolyn.ayugram.LuxOnce.burn(this, selectedObject, true);
+                break;
+            }
+            case com.radolyn.ayugram.AyuMessageMenu.OPTION_ONCE_SAVE: {
+                com.radolyn.ayugram.LuxOnce.save(this, selectedObject, true);
                 break;
             }
             case com.radolyn.ayugram.AyuMessageMenu.OPTION_HISTORY: {

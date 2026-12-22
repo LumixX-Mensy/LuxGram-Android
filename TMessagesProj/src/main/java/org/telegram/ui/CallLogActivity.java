@@ -888,7 +888,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 		if (hasActiveCalls || hasCalls) {
 			items.add(UItem.asButton(ID_CREATE_CALL, R.drawable.menu_call_create, getString(R.string.GroupCallCreate2)).accent());
-			if (!getUserConfig().showCallsTab && !getMessagesController().newsFeedAllowed()) { // with News there is no Calls tab to show
+			if (!getMessagesController().callsTabShown()) {
 				items.add(UItem.asButton(ID_SHOW_IN_MAIN_TABS, R.drawable.menu_add_tab_24, getString(R.string.GroupCallShowInMainTabs)).accent());
 			}
 			items.add(UItem.asShadow(null));
@@ -1854,16 +1854,15 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	}
 
 	private void setCallsTabVisible(boolean visible) {
-		if (visible == getUserConfig().showCallsTab) {
+		if (visible == getMessagesController().callsTabShown()) {
 			return;
 		}
 
-		getUserConfig().setShowCallsTab(visible);
+		com.radolyn.ayugram.LuxTabs.turn(currentAccount, com.radolyn.ayugram.LuxTabs.CALLS, visible);
 		listView.adapter.update(true);
 		if (otherItem != null) {
 			otherItem.setSubItemShown(hide_calls_tab, getMessagesController().callsTabShown());
 		}
-		NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.callTabsVisibleToggled);
 	}
 
 

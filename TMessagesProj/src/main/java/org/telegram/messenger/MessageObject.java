@@ -656,7 +656,7 @@ public class MessageObject {
     }
 
     public boolean hasMediaSpoilers() {
-        return !isRepostPreview && (messageOwner.media != null && messageOwner.media.spoiler || needDrawBluredPreview()) || isHiddenSensitive();
+        return !isRepostPreview && (messageOwner.media != null && messageOwner.media.spoiler || com.radolyn.ayugram.LuxOnce.covered(this)) || isHiddenSensitive();
     }
 
     public Boolean isSensitiveCached;

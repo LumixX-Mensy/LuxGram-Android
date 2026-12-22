@@ -17,13 +17,14 @@ import java.util.ArrayList;
 /** Items of the menu of a message that can be hidden, in the order they have there. All are shown until the user hides them. */
 public enum LuxMenu {
 
+    BURN("menuBurn", R.drawable.lux_burn, 0, AyuStrings.MENU_BURN, AyuMessageMenu.OPTION_BURN),
     REPLY("menuReply", R.drawable.menu_reply, R.string.Reply, null, ChatActivity.OPTION_REPLY),
     COPY("menuCopy", R.drawable.msg_copy, R.string.Copy, null, ChatActivity.OPTION_COPY, ChatActivity.OPTION_COPY_PHONE_NUMBER),
     THREAD("menuThread", R.drawable.msg_viewreplies, R.string.ViewThread, null, ChatActivity.OPTION_VIEW_REPLIES_OR_THREAD, ChatActivity.OPTION_VIEW_IN_TOPIC),
     COPY_LINK("menuCopyLink", R.drawable.msg_link, R.string.CopyLink, null, ChatActivity.OPTION_COPY_LINK),
     COPY_PHOTO("menuCopyPhoto", R.drawable.msg_copy, 0, AyuStrings.MENU_COPY_PHOTO, AyuMessageMenu.OPTION_COPY_PHOTO),
     SAVE("menuSave", R.drawable.msg_gallery, R.string.SaveToGallery, null, ChatActivity.OPTION_SAVE_TO_GALLERY, ChatActivity.OPTION_SAVE_TO_GALLERY2,
-            ChatActivity.OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, ChatActivity.OPTION_ADD_TO_GIFS),
+            ChatActivity.OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC, ChatActivity.OPTION_ADD_TO_GIFS, AyuMessageMenu.OPTION_ONCE_SAVE),
     SHARE("menuShare", R.drawable.msg_shareout, R.string.ShareFile, null, ChatActivity.OPTION_SHARE),
     STICKERS("menuStickers", R.drawable.msg_sticker, R.string.AddToStickers, null, ChatActivity.OPTION_ADD_TO_STICKERS_OR_MASKS,
             ChatActivity.OPTION_ADD_STICKER_TO_FAVORITES, ChatActivity.OPTION_DELETE_STICKER_FROM_FAVORITES),

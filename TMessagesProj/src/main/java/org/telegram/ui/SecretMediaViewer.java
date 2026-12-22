@@ -1609,7 +1609,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             if (closeAfterAnimation) {
                 closePhoto(true, true);
             } else {
-                if (ignoreDelete && MessagesController.getGlobalMainSettings().getInt("viewoncehint", 0) < 3) {
+                if (ignoreDelete && !com.radolyn.ayugram.LuxOnce.keeps(messageObject) && MessagesController.getGlobalMainSettings().getInt("viewoncehint", 0) < 3) {
                     showSecretHint();
                 }
             }

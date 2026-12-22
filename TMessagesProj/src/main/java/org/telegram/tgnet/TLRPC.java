@@ -59947,6 +59947,7 @@ public class TLRPC {
         public int[] voiceTranscriptionWords; //custom: [DICTATION] per word: char start, char end, start ms, end ms
         public boolean premiumEffectWasPlayed; //custom
         public boolean ayuDeleted; //custom: AyuGram, deleted on the server, kept on this device
+        public boolean luxBurnt; //custom: LuxGram, a disappearing photo that was opened, kept on this device
         public String originalLanguage; //custom
         public String translatedToLanguage; //custom
         public TL_textWithEntities translatedText; //custom

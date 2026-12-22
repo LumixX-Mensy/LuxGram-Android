@@ -57,6 +57,8 @@ public class LuxPageActivity extends LuxFragment {
     public static final int OTHER = 8;
     public static final int STYLE = 9;
     public static final int MENU = 10;
+    /** The tabs at the bottom of the main screen. */
+    public static final int TABS = 100;
 
     private static final int ROW_GHOST_ALL = 11;
     private static final int ROW_GHOST_READ = 12;
@@ -85,6 +87,9 @@ public class LuxPageActivity extends LuxFragment {
     private static final int ROW_STYLE_PAGE = 61;
     private static final int ROW_MENU_PAGE = 62;
     private static final int ROW_MENU_ALL = 63;
+    private static final int ROW_BOTTOM_TABS = 64;
+    private static final int ROW_BOTTOM_TABS_RESET = 65;
+    private static final int ROW_BADGE = 66;
     private static final int OPTIONS = 1000;
 
     private static final int REQUEST_EXPORT = 7301;
@@ -97,10 +102,11 @@ public class LuxPageActivity extends LuxFragment {
     }
 
     private LuxPreview preview, messages;
-    private LuxTiles silent, mark, doubleTap, seek;
+    private LuxTiles silent, mark, doubleTap, seek, voices;
     private LuxColors colors;
     private LuxStyles styles;
     private LuxMenuEditor menu;
+    private LuxTabsEditor tabs;
 
     public static String title(int page) {
         switch (page) {
@@ -113,6 +119,7 @@ public class LuxPageActivity extends LuxFragment {
             case MEDIA: return t("Photos and videos", "Фото и видео");
             case STYLE: return t("Change style", "Изменить стиль");
             case MENU: return t("Menu of a message", "Меню сообщения");
+            case TABS: return t("Bottom tabs", "Нижние вкладки");
             default: return t("Other", "Другое");
         }
     }
@@ -163,6 +170,10 @@ public class LuxPageActivity extends LuxFragment {
             case MENU:
                 menu = own(new LuxMenuEditor(context, resources, this::changed));
                 break;
+            case TABS:
+                tabs = own(new LuxTabsEditor(context, resources, currentAccount, this::changed,
+                        () -> BulletinFactory.of(this).createImageBulletin(R.drawable.msg_info, get(AyuStrings.TAB_STAYS)).show()));
+                break;
             case CHATS:
                 preview = own(new LuxPreview.Sticker(context, resources));
                 messages = own(new LuxMessages(context, resources, this::chatMessages));
@@ -178,6 +189,9 @@ public class LuxPageActivity extends LuxFragment {
                 seek = own(tiles(context, LuxChoice.SEEK, t("How far a double tap on the edge of a video moves it.",
                         "На сколько перескочит видео, если дважды нажать у его края."), 4)
                         .fill(null, new String[]{"5", "10", "15", "30"}, LuxChoice.SEEK.names(), null, pick(LuxChoice.SEEK)));
+                voices = own(tiles(context, LuxChoice.VOICE, t("For voice messages and video messages. The other person hears an artificial voice that speaks your words. The same choice is next to the microphone while you record.",
+                        "Для голосовых и кружков. Собеседник услышит искусственный голос, который говорит твои слова. Тот же выбор есть рядом с микрофоном во время записи."), 3)
+                        .fill(LuxVoices.icons(), null, LuxChoice.VOICE.names(), null, pick(LuxChoice.VOICE)));
                 break;
             default:
                 preview = own(new LuxPreview.Summary(context, resources));
@@ -235,6 +249,7 @@ public class LuxPageActivity extends LuxFragment {
             case MEDIA: fillMedia(items); break;
             case STYLE: fillStyle(items); break;
             case MENU: fillMenu(items); break;
+            case TABS: fillTabs(items); break;
             default: fillOther(items); break;
         }
     }
@@ -282,6 +297,15 @@ public class LuxPageActivity extends LuxFragment {
         info(items, "Only what this phone has already received is kept. Clearing the local database in the storage settings also removes the deleted messages.",
                 "Сохраняется только то, что телефон уже получил. Очистка локальной базы в настройках хранилища сотрёт и удалённые сообщения.");
 
+        header(items, "Disappearing photos and videos", "Исчезающие фото и видео");
+        options(items, ExtraOption.KEEP_ONCE);
+        if (ExtraOption.KEEP_ONCE.on) {
+            options(items, ExtraOption.BURN_ONCE);
+        }
+        options(items, ExtraOption.SAVE_ONCE);
+        info(items, "Secret chats keep their own timers. A photo that burned before stays burned: the server no longer has it.",
+                "В секретных чатах таймеры работают как прежде. То, что сгорело раньше, вернуть нельзя: на сервере его уже нет.");
+
         header(items, "How deleted messages look", "Как выглядят удалённые");
         options(items, ExtraOption.DELETED_FADED);
         items.add(card(mark));
@@ -327,6 +351,14 @@ public class LuxPageActivity extends LuxFragment {
         options(items, ExtraOption.HIDE_PHONE, ExtraOption.SHOW_ID, ExtraOption.RELATIVE_ONLINE);
         gap(items);
 
+        header(items, "LuxGram sign", "Значок LuxGram");
+        items.add(LuxRow.check(ROW_BADGE, R.drawable.msg_contacts, t("Sign next to my name", "Значок возле моего имени"),
+                t("Others with LuxGram will see its icon next to your name. In other apps the name looks as before.",
+                        "Люди с LuxGram увидят возле твоего имени его значок. В других приложениях имя выглядит как раньше."), LuxBadge.isOn(currentAccount)));
+        options(items, ExtraOption.SHOW_BADGES);
+        info(items, "The sign works through an invisible mark at the end of your name and bio. For your contacts it is found in the bio, after the chat or the profile was opened.",
+                "Значок держится на невидимой метке в конце имени и раздела «О себе». У твоих контактов он находится по разделу «О себе», после того как открыт чат или профиль.");
+
         header(items, "Numbers and time", "Числа и время");
         options(items, ExtraOption.EXACT_NUMBERS, ExtraOption.SECONDS);
         gap(items);
@@ -365,8 +397,26 @@ public class LuxPageActivity extends LuxFragment {
                 t("Ten ready looks in one tap", "Десять готовых оформлений в один тап"), null));
         gap(items);
 
+        header(items, "Liquid glass", "Жидкое стекло");
+        options(items, ExtraOption.LIQUID_GLASS);
+        if (LuxLiquid.on()) {
+            items.add(UItem.asIntSlideView(1, 0, LuxLiquid.clear(), 100,
+                    value -> value == 0 || value == 100 ? value + "%" : t("Clear by ", "Прозрачность ") + value + "%", value -> { // the ends have no room for the word
+                        LuxLiquid.setClear(value);
+                        AndroidUtilities.cancelRunOnUIThread(repaintGlass);
+                        AndroidUtilities.runOnUIThread(repaintGlass, 300);
+                    }));
+        }
+        gap(items);
+
+        header(items, "Bottom tabs", "Нижние вкладки");
+        items.add(LuxRow.value(ROW_BOTTOM_TABS, R.drawable.tabs_reorder, get(AyuStrings.TABS_SET_UP),
+                t("News, chats, calls, settings: change their order or remove what you don't need. Holding a tab opens the same.",
+                        "Новости, чаты, звонки, настройки: поменяй местами или убери лишнее. То же самое откроется, если удержать вкладку."), null));
+        gap(items);
+
         header(items, "Chat tabs", "Вкладки чатов");
-        items.add(LuxRow.value(ROW_TABS_SETUP, R.drawable.msg_list, t("Set up tabs", "Настроить вкладки"),
+        items.add(LuxRow.value(ROW_TABS_SETUP, R.drawable.msg_list, t("Set up folders", "Настроить папки"),
                 t("Add, remove, rename and reorder them", "Добавить, убрать, переименовать, поменять порядок"), null));
         options(items, ExtraOption.HIDE_ALL_CHATS, ExtraOption.HIDE_TAB_COUNTERS, ExtraOption.HIDE_TABS_BAR);
         if (LuxChannel.exists()) {
@@ -374,8 +424,8 @@ public class LuxPageActivity extends LuxFragment {
                     t("The last tab opens the channel with news and new versions", "Последняя вкладка открывает канал с новостями и новыми версиями"),
                     AyuConfig.channelTab));
         }
-        info(items, "“Set up tabs” opens the folder editor \u2014 that is where the tabs come from.",
-                "«Настроить вкладки» открывает редактор папок \u2014 именно из них и получаются вкладки.");
+        info(items, "The tabs above the chats are your folders: add one and it gets a tab.",
+                "Вкладки над чатами это твои папки: добавь папку, и для неё появится вкладка.");
         gap(items);
 
         items.add(card(messages));
@@ -383,6 +433,16 @@ public class LuxPageActivity extends LuxFragment {
         header(items, "Messages and text", "Сообщения и текст");
         options(items, ExtraOption.NO_TAILS, ExtraOption.SYSTEM_EMOJI, ExtraOption.SYSTEM_FONT);
         gap(items);
+    }
+
+    private void fillTabs(ArrayList<UItem> items) {
+        items.add(card(tabs));
+        info(items, "A tick shows a tab or removes it. Drag a tab by the lines on the right to move it. If you remove Settings, they open from the menu with three dots above the chats.",
+                "Галочка показывает вкладку или убирает её. Чтобы переставить, потяни за полоски справа. Если убрать «Настройки», они откроются из меню с тремя точками над чатами.");
+        if (LuxTabs.isChosen()) {
+            items.add(LuxRow.value(ROW_BOTTOM_TABS_RESET, R.drawable.msg_reset, t("As it was in the beginning", "Вернуть как было"), null, null));
+            gap(items);
+        }
     }
 
     private void fillStyle(ArrayList<UItem> items) {
@@ -450,6 +510,11 @@ public class LuxPageActivity extends LuxFragment {
         items.add(LuxRow.check(ROW_ORIGINAL, R.drawable.msg_photos, get(AyuStrings.SEND_ORIGINAL), get(AyuStrings.SEND_ORIGINAL_INFO), AyuConfig.sendOriginalQuality));
         info(items, "The date, the place, the phone model and the date in the file name are always removed from photos and videos, also when they are sent as files. The picture and the sound stay untouched. Your own files in the gallery don't change.",
                 "Дата, место съёмки, модель телефона и дата в имени файла всегда удаляются из фото и видео, даже если отправлять их файлом. Картинка и звук остаются нетронутыми. Сами снимки в галерее не меняются.");
+
+        header(items, "Voice", "Голос");
+        items.add(card(voices));
+        info(items, "Your own voice isn't in the message at all, so no program can bring it back. The words, the accent and the way you speak stay, people who know you well may guess.",
+                "Твоего настоящего голоса в сообщении нет совсем, поэтому его не вернуть никакой программой. Слова, акцент и манера речи остаются, близкие могут догадаться.");
 
         header(items, "Camera", "Камера");
         options(items, ExtraOption.HIDE_GALLERY_CAMERA, ExtraOption.PHONE_CAMERA);
@@ -539,7 +604,11 @@ public class LuxPageActivity extends LuxFragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (page == GENERAL) LuxPush.setListener(this::changed);
+        if (page == GENERAL) {
+            LuxPush.setListener(this::changed);
+            // The bio of this account is needed for the sign.
+            getMessagesController().loadFullUser(getUserConfig().getCurrentUser(), classGuid, false);
+        }
     }
 
     @Override
@@ -577,6 +646,9 @@ public class LuxPageActivity extends LuxFragment {
             case ROW_STYLE_PAGE: presentFragment(new LuxPageActivity(STYLE)); return;
             case ROW_MENU_PAGE: presentFragment(new LuxPageActivity(MENU)); return;
             case ROW_MENU_ALL: LuxMenu.showAll(); menu.update(); break;
+            case ROW_BOTTOM_TABS: presentFragment(new LuxPageActivity(TABS)); return;
+            case ROW_BADGE: turnBadge(); return;
+            case ROW_BOTTOM_TABS_RESET: LuxTabs.reset(); tabs.update(); break;
             case ROW_EXPORT: share(); return;
             case ROW_IMPORT: chooseFile(false); return;
             case ROW_RESET: confirmReset(); return;
@@ -598,6 +670,9 @@ public class LuxPageActivity extends LuxFragment {
     /** Most options are read when something is drawn; these need a push. */
     private void apply(ExtraOption option) {
         switch (option) {
+            case SHOW_BADGES:
+                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
+                break;
             case HIDE_STORIES:
                 getNotificationCenter().postNotificationName(NotificationCenter.storiesUpdated);
                 break;
@@ -614,6 +689,10 @@ public class LuxPageActivity extends LuxFragment {
                     }
                 }
                 break;
+            case LIQUID_GLASS:
+                LuxLiquid.sync(LuxScene.glass());
+                repaintGlass.run();
+                break;
             case SYSTEM_FONT:
                 AndroidUtilities.resetBoldTypeface();
                 break;
@@ -627,6 +706,13 @@ public class LuxPageActivity extends LuxFragment {
         }
     }
 
+    /** The screens below take the colours of their glass when they are made. */
+    private final Runnable repaintGlass = () -> {
+        if (getParentLayout() != null) {
+            getParentLayout().rebuildAllFragmentViews(false, false);
+        }
+    };
+
     private void refreshLists() {
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_AVATAR);
     }
@@ -639,6 +725,27 @@ public class LuxPageActivity extends LuxFragment {
             AyuHistory.getInstance().clear();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.done, get(AyuStrings.CLEARED)).show();
         });
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    private void turnBadge() {
+        final boolean on = !LuxBadge.isOn(currentAccount);
+        final Runnable turn = () -> LuxBadge.turn(currentAccount, on, done -> {
+            if (!done && getParentActivity() != null) {
+                BulletinFactory.of(this).createErrorBulletin(t("Telegram didn't accept the change. Try again a little later.", "Telegram не принял изменение. Попробуй чуть позже.")).show();
+            }
+            changed();
+        });
+        if (!on) {
+            turn.run();
+            return;
+        }
+        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(t("Show the sign?", "Показывать значок?"));
+        builder.setMessage(t("LuxGram adds an invisible mark to your name and bio in Telegram. Everybody with LuxGram will see that you use it. The switch takes the mark away again.",
+                "LuxGram добавит невидимую метку к твоему имени и разделу «О себе» в Telegram. Все, у кого есть LuxGram, увидят, что ты им пользуешься. Выключишь, и метка исчезнет."));
+        builder.setPositiveButton(t("Show", "Показывать"), (dialog, which) -> turn.run());
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         showDialog(builder.create());
     }

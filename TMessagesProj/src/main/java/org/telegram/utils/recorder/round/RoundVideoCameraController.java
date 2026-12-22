@@ -347,6 +347,8 @@ final class RoundVideoCameraController {
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private int stabilizationCheckFrames;
 
+    private final org.telegram.utils.recorder.audio.VoiceChanger.Keeper voice;
+
     RoundVideoCameraController(
             @NonNull Context context,
             @NonNull TextureView previewView,
@@ -355,9 +357,11 @@ final class RoundVideoCameraController {
             @NonNull RoundVideoSession.CameraResolution cameraResolution,
             @NonNull RoundVideoSession.FrameRate frameRate,
             boolean compositionEnabled,
+            @NonNull org.telegram.utils.recorder.audio.VoiceChanger.Keeper voice,
             @NonNull RoundVideoDiagnostics diagnostics,
             @NonNull Callback callback
     ) {
+        this.voice = voice;
         this.context = context.getApplicationContext();
         this.cameraManager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
         this.previewView = previewView;
@@ -831,6 +835,7 @@ final class RoundVideoCameraController {
                 callback::onError,
                 callback::onSegmentInterrupted
         );
+        recorder.setVoice(voice);
         Surface encoderSurface = recorder.prepare();
         glProcessor = new RoundVideoGlProcessor(
                 recordingSize,

@@ -648,6 +648,9 @@ public class ProfileSearchCell extends BaseCell implements NotificationCenter.No
         if (nameWidth < 0) {
             nameWidth = 0;
         }
+        if (chat == null && !savedMessages) {
+            nameString = com.radolyn.ayugram.LuxBadge.add(nameString, user, currentNamePaint, nameWidth - dp(12));
+        }
         CharSequence nameStringFinal = TextUtils.ellipsize(nameString, currentNamePaint, nameWidth - dp(12), TextUtils.TruncateAt.END);
         if (nameStringFinal != null) {
             nameStringFinal = Emoji.replaceEmoji(nameStringFinal, currentNamePaint.getFontMetricsInt(), false);

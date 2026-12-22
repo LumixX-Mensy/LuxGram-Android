@@ -318,8 +318,101 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
 
 
+    // ---- LuxGram: the drop of liquid glass that goes with the finger
+
+    private final com.radolyn.ayugram.LuxLens lens = new com.radolyn.ayugram.LuxLens(this, x -> getInterpolatedWidthByX(x, this), () -> setSkipDrawSelector(false));
+    private float luxDownX, luxDownY;
+    private boolean luxDragging;
+    private View luxFrom, luxOver;
+
+    /** Another tab is about to be chosen: the drop runs to it. Call it while the old one is still chosen. */
+    public void luxMove(View tab) {
+        if (!com.radolyn.ayugram.LuxLiquid.on() || tab == null || getWidth() == 0) return;
+        if (!lens.isMoving()) {
+            final View from = findSelectedTab();
+            if (from == null || from == tab) return;
+            lens.take(getCenterX(from));
+            setSkipDrawSelector(true);
+        }
+        lens.release(getCenterX(tab));
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (com.radolyn.ayugram.LuxLiquid.on()) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                luxDownX = ev.getX();
+                luxDownY = ev.getY();
+                luxDragging = false;
+            } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && isEnabled()) {
+                final float dx = Math.abs(ev.getX() - luxDownX);
+                if (dx > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop() && dx > Math.abs(ev.getY() - luxDownY) && luxStart(ev.getX())) {
+                    return true; // the tab under the finger is not pressed any more, and its menu does not open
+                }
+            }
+        }
+        return super.onInterceptTouchEvent(ev);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        if (!luxDragging) return super.onTouchEvent(ev);
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_MOVE: luxDrag(ev.getX()); break;
+            case MotionEvent.ACTION_UP: luxEnd(true); break;
+            case MotionEvent.ACTION_CANCEL: luxEnd(false); break;
+        }
+        return true;
+    }
+
+    private boolean luxStart(float x) {
+        luxFrom = luxOver = findSelectedTab();
+        if (luxFrom == null) return false;
+        luxDragging = true;
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+        lens.take(getCenterX(luxFrom));
+        setSkipDrawSelector(true);
+        luxDrag(x);
+        return true;
+    }
+
+    private void luxDrag(float x) {
+        final float at = clampXToChildrenCenters(x, this);
+        lens.follow(at);
+        final View over = findNearestVisibleChildByX(at, this);
+        if (over != null && over != luxOver) {
+            luxOver = over;
+            setTabSelected(over, true);
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        }
+    }
+
+    private void luxEnd(boolean choose) {
+        luxDragging = false;
+        final View to = choose ? luxOver : luxFrom;
+        lens.release(getCenterX(to));
+        if (to != luxFrom) {
+            to.performClick();
+        } else if (luxOver != luxFrom) {
+            setTabSelected(luxFrom, true);
+        }
+        luxFrom = luxOver = null;
+    }
+
+    private void luxDraw(Canvas canvas) {
+        lens.draw(canvas, getPaddingTop(), getHeight() - getPaddingBottom(), Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), super::dispatchDraw, inside -> {
+            if (getBackground() != null) getBackground().draw(inside);
+            super.dispatchDraw(inside);
+        });
+    }
+
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (lens.isMoving()) {
+            luxDraw(canvas);
+            return;
+        }
         if (drawCustomSelector) {
             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
             final float sWidth = getInterpolatedWidthByX(x, this);
@@ -616,7 +709,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        clickHelper.onTouchEvent(this, ev);
+        if (!com.radolyn.ayugram.LuxLiquid.on()) clickHelper.onTouchEvent(this, ev);
         return super.dispatchTouchEvent(ev);
     }
 

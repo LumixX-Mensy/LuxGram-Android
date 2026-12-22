@@ -161,17 +161,22 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     ActionBarAnimatedSubtitleOverlayContainer subtitleOverlayContainer;
     ImageView telegramLogoView;
     private com.radolyn.ayugram.AyuGhostSwitch ghostSwitch;
+    private com.radolyn.ayugram.LuxGhostIcons.Row ghostIcons; // LuxGram: what the ghost hides now, to the right of its switch
 
     public void setGhostTap(Runnable tap, Runnable longTap) {
-        telegramLogoView.setOnClickListener(v -> tap.run());
-        telegramLogoView.setOnLongClickListener(v -> {
-            longTap.run();
-            return true;
-        });
+        for (View view : new View[]{telegramLogoView, ghostIcons}) {
+            view.setOnClickListener(v -> tap.run());
+            view.setOnLongClickListener(v -> {
+                longTap.run();
+                return true;
+            });
+        }
     }
 
     public void invalidateGhostSwitch() {
         telegramLogoView.invalidate();
+        ghostIcons.update();
+        invalidate();
     }
 
     ImageView emojiStatusView;
@@ -355,6 +360,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         telegramLogoView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         telegramLogoView.setFocusableInTouchMode(true);
         addView(telegramLogoView, LayoutHelper.createFrame(com.radolyn.ayugram.AyuGhostSwitch.WIDTH + 16, 44)); // with room for the finger
+        ghostIcons = new com.radolyn.ayugram.LuxGhostIcons.Row(context);
+        ghostIcons.setColor(getTextLogoColor());
+        ghostIcons.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(ghostIcons, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 44));
 
         statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
         statusDrawable.center = true;
@@ -960,7 +969,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             telegramLogoView.setTranslationX(titleView.getTranslationX() + dp(1) - dp(8));
             telegramLogoView.setTranslationY(bottomY - barOffset + dp(14 + FAKE_TOP_PADDING + 4.333f - 11) + translationOffset /*titleView.getTranslationY() + dpf2(37.33f)*/);
 
-            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + dp(1 + com.radolyn.ayugram.AyuGhostSwitch.WIDTH));
+            ghostIcons.setTranslationX(telegramLogoView.getTranslationX() + dp(8 + com.radolyn.ayugram.AyuGhostSwitch.WIDTH + 7));
+            ghostIcons.setTranslationY(telegramLogoView.getTranslationY());
+            final int ghostIconsWidth = ghostIcons.getMeasuredWidth() == 0 ? 0 : dp(7) + ghostIcons.getMeasuredWidth();
+
+            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + dp(1 + com.radolyn.ayugram.AyuGhostSwitch.WIDTH) + ghostIconsWidth);
             emojiStatusView.setTranslationY(bottomY - barOffset + dp(14 - 11 + FAKE_TOP_PADDING + 4.333f) + translationOffset);
 
             subtitleOverlayContainer.setTranslationX(titleView.getTranslationX());
@@ -1173,6 +1186,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             subtitleOverlayContainer.updateColors();
         }
         ghostSwitch.setColors(getTextLogoColor(), getThemedColor(Theme.key_windowBackgroundWhite));
+        ghostIcons.setColor(getTextLogoColor());
         AndroidUtilities.forEachViews(recyclerListView, view -> {
             StoryCell cell = (StoryCell) view;
             cell.invalidate();
@@ -2250,6 +2264,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         if (telegramLogoView != null) {
             telegramLogoView.setAlpha(logoAlpha);
             telegramLogoView.setVisibility(logoAlpha > 0 ? VISIBLE : GONE);
+        }
+        if (ghostIcons != null) {
+            ghostIcons.setAlpha(logoAlpha);
+            ghostIcons.setVisibility(logoAlpha > 0 ? VISIBLE : GONE);
         }
         if (emojiStatusView != null) {
             emojiStatusView.setAlpha(logoAlpha);

@@ -92,6 +92,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private int droppedAudioBuffers;
     private int droppedAudioAfterStop;
     private int droppedVideoAfterStop;
+    /** LuxGram: which voice speaks in the video. */
+    private org.telegram.utils.recorder.audio.VoiceChanger.Keeper voice;
     private boolean audioStartAligned;
     private long alignedAudioStartDeltaUs;
 
@@ -113,6 +115,10 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         this.diagnostics = diagnostics;
         this.errorListener = errorListener;
         this.segmentRejectedListener = segmentRejectedListener;
+    }
+
+    synchronized void setVoice(@NonNull org.telegram.utils.recorder.audio.VoiceChanger.Keeper value) {
+        voice = value;
     }
 
     @NonNull
@@ -416,7 +422,15 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         long audioBasePtsUs = Long.MIN_VALUE;
         boolean inputEnded = false;
         boolean outputEnded = false;
+        // LuxGram: with another voice the sound goes through it first. Its samples keep their places, so the lips still fit.
+        org.telegram.utils.recorder.audio.VoiceChanger changer = null;
+        ByteBuffer spoken = null;
+        boolean voiceEnded = false;
         try {
+            if (voice != null) changer = voice.next(AUDIO_SAMPLE_RATE);
+            if (changer != null) {
+                spoken = ByteBuffer.allocateDirect(AUDIO_BYTES_PER_INPUT).order(java.nio.ByteOrder.nativeOrder());
+            }
             while (!outputEnded && !workersAbandoned) {
                 outputEnded = drainAudioOutput(info, inputEnded ? CODEC_TIMEOUT_US : 0);
                 if (outputEnded) break;
@@ -424,6 +438,17 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 if (index < 0) continue;
                 if (stopping) {
                     long ptsUs = audioBasePtsUs == Long.MIN_VALUE ? 0 : audioBasePtsUs + framesToDurationUs(submittedFrames);
+                    if (changer != null && !voiceEnded) {
+                        changer.finish();
+                        voice.keep(changer);
+                        voiceEnded = true;
+                    }
+                    if (changer != null && changer.ready() > 0) {
+                        int frames = takeVoice(changer, spoken, audioCodec.getInputBuffer(index));
+                        audioCodec.queueInputBuffer(index, 0, frames * AUDIO_BYTES_PER_FRAME, ptsUs, 0);
+                        submittedFrames += frames;
+                        continue;
+                    }
                     audioCodec.queueInputBuffer(index, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                     inputEnded = true;
                     continue;
@@ -434,8 +459,9 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                     continue;
                 }
                 buffer.clear();
+                if (spoken != null) spoken.clear();
                 int bytesRead = audioRecord.read(
-                        buffer,
+                        spoken == null ? buffer : spoken,
                         Math.min(buffer.remaining(), AUDIO_BYTES_PER_INPUT)
                 );
                 if (bytesRead <= 0) {
@@ -463,6 +489,10 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                             ? "AudioTimestamp" : "read completion"));
                 }
                 long ptsUs = audioBasePtsUs + framesToDurationUs(submittedFrames);
+                if (changer != null) {
+                    changer.push(spoken, framesRead);
+                    framesRead = takeVoice(changer, spoken, buffer);
+                }
                 audioCodec.queueInputBuffer(index, 0, framesRead * AUDIO_BYTES_PER_FRAME, ptsUs, 0);
                 submittedFrames += framesRead;
                 notifyAudioReady();
@@ -471,8 +501,29 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             if (!stopping) reportError(e);
             else diagnostics.error("audio capture failed while stopping", e);
         } finally {
+            if (changer != null) changer.recycle();
             onWorkerExited();
         }
+    }
+
+    /** Fills the buffer of the encoder with what the other voice has said by now. */
+    private static int takeVoice(
+            @NonNull org.telegram.utils.recorder.audio.VoiceChanger changer,
+            @NonNull ByteBuffer spoken,
+            ByteBuffer buffer
+    ) {
+        if (buffer == null) return 0;
+        buffer.clear();
+        int frames = 0;
+        while (changer.ready() > 0 && buffer.remaining() >= AUDIO_BYTES_PER_FRAME) {
+            int count = changer.pull(spoken, Math.min(buffer.remaining(), spoken.capacity()) / AUDIO_BYTES_PER_FRAME);
+            spoken.position(0);
+            spoken.limit(count * AUDIO_BYTES_PER_FRAME);
+            buffer.put(spoken);
+            spoken.clear();
+            frames += count;
+        }
+        return frames;
     }
 
     private void onWorkerExited() {

@@ -189,6 +189,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ needs.look.outputs.build }}
           VERSION: ${{ needs.look.outputs.version }}
+          MODE: ${{ needs.look.outputs.mode }}
         run: |
           export NEWS="$(git log -1 --format=%b | sed '/^Co-Authored-By:/d')"
           python3 .github/scripts/publish.py android LuxGram.apk "$BUILD" "$VERSION"

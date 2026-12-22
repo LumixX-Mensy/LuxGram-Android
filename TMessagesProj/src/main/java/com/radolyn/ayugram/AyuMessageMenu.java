@@ -30,11 +30,14 @@ public final class AyuMessageMenu {
     public static final int OPTION_REMOVE = 133804;
     public static final int OPTION_COPY_PHOTO = 133805;
     public static final int OPTION_DETAILS = 133806;
+    public static final int OPTION_BURN = 133807;
+    public static final int OPTION_ONCE_SAVE = 133808;
 
     /** what still works for a message the server no longer has */
     private static final Set<Integer> LOCAL_OPTIONS = new HashSet<>(Arrays.asList(
         ChatActivity.OPTION_COPY,
         OPTION_COPY_PHOTO,
+        OPTION_ONCE_SAVE,
         ChatActivity.OPTION_SAVE_TO_GALLERY,
         ChatActivity.OPTION_SAVE_TO_GALLERY2,
         ChatActivity.OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC,
@@ -59,6 +62,16 @@ public final class AyuMessageMenu {
             options.add(save, OPTION_COPY_PHOTO);
             items.add(save, AyuStrings.get(AyuStrings.MENU_COPY_PHOTO));
             icons.add(save, R.drawable.msg_copy);
+        }
+        if (LuxOnce.canSave(message)) {
+            options.add(0, OPTION_ONCE_SAVE);
+            items.add(0, LocaleController.getString(R.string.SaveToGallery));
+            icons.add(0, R.drawable.msg_gallery);
+        }
+        if (LuxOnce.canBurn(message)) {
+            options.add(0, OPTION_BURN);
+            items.add(0, AyuStrings.get(AyuStrings.MENU_BURN));
+            icons.add(0, R.drawable.lux_burn);
         }
         if (deleted) {
             for (int i = options.size() - 1; i >= 0; i--) {

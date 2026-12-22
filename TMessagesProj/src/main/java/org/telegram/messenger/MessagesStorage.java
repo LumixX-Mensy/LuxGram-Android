@@ -5535,7 +5535,109 @@ public class MessagesStorage extends BaseController {
         });
     }
 
+    /** LuxGram: gives back the photos the server no longer has to the messages it sent without them. Cheap when there are none. */
+    public void luxRestoreOnce(ArrayList<TLRPC.Message> messages) {
+        final ArrayList<TLRPC.Message> empty = com.radolyn.ayugram.LuxOnce.emptied(messages);
+        if (empty == null) {
+            return;
+        }
+        if (Thread.currentThread() == storageQueue) {
+            luxRestoreOnceInternal(empty);
+            return;
+        }
+        final CountDownLatch latch = new CountDownLatch(1);
+        storageQueue.postRunnable(() -> {
+            luxRestoreOnceInternal(empty);
+            latch.countDown();
+        });
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            FileLog.e(e);
+        }
+    }
+
+    private void luxRestoreOnceInternal(ArrayList<TLRPC.Message> messages) {
+        SQLiteCursor cursor = null;
+        try {
+            for (TLRPC.Message message : messages) {
+                cursor = database.queryFinalized("SELECT data FROM messages_v2 WHERE mid = " + message.id + " AND uid = " + MessageObject.getDialogId(message));
+                final NativeByteBuffer data = cursor.next() ? cursor.byteBufferValue(0) : null;
+                if (data != null) {
+                    final TLRPC.Message kept = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                    if (kept != null) {
+                        kept.readAttachPath(data, getUserConfig().clientUserId);
+                    }
+                    data.reuse();
+                    if (com.radolyn.ayugram.LuxOnce.isOnce(kept)) {
+                        message.media = kept.media;
+                        message.attachPath = kept.attachPath;
+                        message.luxBurnt = true;
+                    }
+                }
+                cursor.dispose();
+                cursor = null;
+            }
+        } catch (Exception e) {
+            checkSQLException(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
+    /** LuxGram: these were opened by their reader. What disappears elsewhere stays here with a mark. */
+    private void luxMarkBurntInternal(long dialogId, ArrayList<Integer> mids) {
+        SQLiteCursor cursor = null;
+        SQLitePreparedStatement state = null;
+        try {
+            final ArrayList<Integer> found = new ArrayList<>();
+            cursor = database.queryFinalized("SELECT data, mid FROM messages_v2 WHERE mid IN (" + TextUtils.join(",", mids) + ") AND uid = " + dialogId);
+            while (cursor.next()) {
+                final NativeByteBuffer data = cursor.byteBufferValue(0);
+                if (data != null) {
+                    if (com.radolyn.ayugram.LuxOnce.isOnce(TLRPC.Message.TLdeserialize(data, data.readInt32(false), false))) {
+                        found.add(cursor.intValue(1));
+                    }
+                    data.reuse();
+                }
+            }
+            cursor.dispose();
+            cursor = null;
+            for (int mid : found) {
+                final TLRPC.Message message = getMessageWithCustomParamsOnlyInternal(mid, dialogId);
+                message.luxBurnt = true;
+                final NativeByteBuffer params = MessageCustomParamsHelper.writeLocalParams(message);
+                if (params == null) {
+                    continue;
+                }
+                state = database.executeFast("UPDATE messages_v2 SET custom_params = ? WHERE mid = ? AND uid = ?");
+                state.requery();
+                state.bindByteBuffer(1, params);
+                state.bindInteger(2, mid);
+                state.bindLong(3, dialogId);
+                state.step();
+                state.dispose();
+                state = null;
+                params.reuse();
+            }
+        } catch (Exception e) {
+            checkSQLException(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+            if (state != null) {
+                state.dispose();
+            }
+        }
+    }
+
     public void emptyMessagesMedia(long dialogId, ArrayList<Integer> mids) {
+        if (com.radolyn.ayugram.ExtraOption.KEEP_ONCE.on && !DialogObject.isEncryptedDialog(dialogId)) { // LuxGram: nothing disappears here
+            return;
+        }
         storageQueue.postRunnable(() -> {
             SQLiteCursor cursor = null;
             SQLitePreparedStatement state = null;
@@ -12967,6 +13069,7 @@ public class MessagesStorage extends BaseController {
         SQLiteCursor cursor = null;
         ArrayList<Pair<Long, Integer>> reportMessagesDelivery = null;
         try {
+            luxRestoreOnce(messages);
             if (messages != null && !messages.isEmpty() && MessageObject.isWelcomeMessage(messages.get(0))) {
                 mode = ChatActivity.MODE_WELCOME_MESSAGES;
             } else if (messages != null && !messages.isEmpty() && MessageObject.isQuickReply(messages.get(0))) {
@@ -15380,7 +15483,9 @@ public class MessagesStorage extends BaseController {
         try {
             String midsStr = TextUtils.join(",", mids);
             database.executeFast(String.format(Locale.US, "UPDATE messages_v2 SET read_state = read_state | 2 WHERE mid IN (%s) AND uid = %d", midsStr, dialogId)).stepThis().dispose();
-            if (date != 0) {
+            if (com.radolyn.ayugram.ExtraOption.KEEP_ONCE.on && !DialogObject.isEncryptedDialog(dialogId)) { // LuxGram
+                luxMarkBurntInternal(dialogId, mids);
+            } else if (date != 0) {
                 cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid, ttl FROM messages_v2 WHERE mid IN (%s) AND uid = %d AND ttl > 0", midsStr, dialogId));
                 ArrayList<Integer> arrayList = null;
                 while (cursor.next()) {
@@ -15463,7 +15568,7 @@ public class MessagesStorage extends BaseController {
                         long did = cursor.longValue(0);
                         int mid = cursor.intValue(1);
                         int ttl = cursor.intValue(2);
-                        if (ttl <= 0 || ttl == 0x7FFFFFFF || readDate == 0 || readDate + ttl < currentDate) {
+                        if (com.radolyn.ayugram.ExtraOption.KEEP_ONCE.on || ttl <= 0 || ttl == 0x7FFFFFFF || readDate == 0 || readDate + ttl < currentDate) {
                             ArrayList<Integer> arrayList = toDelete.get(did);
                             if (arrayList == null) {
                                 toDelete.put(did, arrayList = new ArrayList<>());
@@ -16930,6 +17035,7 @@ public class MessagesStorage extends BaseController {
                     }
                 }
 
+                luxRestoreOnce(new ArrayList<>(java.util.Collections.singletonList(message)));
                 database.beginTransaction();
 
                 if (message.dialog_id == 0) {
@@ -17165,6 +17271,7 @@ public class MessagesStorage extends BaseController {
             SQLitePreparedStatement state3 = null;
             SQLiteCursor cursor = null;
             try {
+                luxRestoreOnce(messages.messages);
                 final long selfId = getUserConfig().getClientUserId();
                 final boolean scheduled = mode == ChatActivity.MODE_SCHEDULED;
                 final boolean quickReplies = mode == ChatActivity.MODE_QUICK_REPLIES;
@@ -18644,6 +18751,7 @@ public class MessagesStorage extends BaseController {
         SQLitePreparedStatement state_tasks = null;
         SQLiteCursor cursor = null;
         try {
+            luxRestoreOnce(dialogs.messages);
             database.beginTransaction();
             LongSparseArray<TLRPC.Message> new_dialogMessage = new LongSparseArray<>(dialogs.messages.size());
             for (int a = 0; a < dialogs.messages.size(); a++) {

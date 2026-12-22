@@ -32,6 +32,7 @@ public class MessageCustomParamsHelper {
             message.voiceTranscriptionWords == null &&
             !message.premiumEffectWasPlayed &&
             !message.ayuDeleted &&
+            !message.luxBurnt &&
             message.originalLanguage == null &&
             message.translatedToLanguage == null &&
             message.translatedPoll == null &&
@@ -53,6 +54,7 @@ public class MessageCustomParamsHelper {
         toMessage.voiceTranscriptionWords = fromMessage.voiceTranscriptionWords;
         toMessage.premiumEffectWasPlayed = fromMessage.premiumEffectWasPlayed;
         toMessage.ayuDeleted |= fromMessage.ayuDeleted; // never unset: the copy in memory may be older
+        toMessage.luxBurnt |= fromMessage.luxBurnt;
         toMessage.originalLanguage = fromMessage.originalLanguage;
         toMessage.translatedToLanguage = fromMessage.translatedToLanguage;
         toMessage.translatedPoll = fromMessage.translatedPoll;
@@ -103,6 +105,7 @@ public class MessageCustomParamsHelper {
 
         private final static int VERSION = 1;
         private final static int FLAG_AYU_DELETED = 1 << 30;
+        private final static int FLAG_LUX_BURNT = 1 << 29;
         final TLRPC.Message message;
         int flags = 0;
 
@@ -131,6 +134,7 @@ public class MessageCustomParamsHelper {
             flags = setFlag(flags, FLAG_15, message.voiceTranscriptionLocal);
             flags = setFlag(flags, FLAG_16, message.voiceTranscriptionWords != null);
             flags = setFlag(flags, FLAG_AYU_DELETED, message.ayuDeleted);
+            flags = setFlag(flags, FLAG_LUX_BURNT, message.luxBurnt);
         }
 
         @Override
@@ -245,6 +249,7 @@ public class MessageCustomParamsHelper {
                 message.translatedRichMessage = TL_iv.RichMessage.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             message.ayuDeleted = hasFlag(flags, FLAG_AYU_DELETED);
+            message.luxBurnt = hasFlag(flags, FLAG_LUX_BURNT);
             message.voiceTranscriptionLocal = hasFlag(flags, FLAG_15);
             if (hasFlag(flags, FLAG_16)) {
                 final int n = stream.readInt32(exception);

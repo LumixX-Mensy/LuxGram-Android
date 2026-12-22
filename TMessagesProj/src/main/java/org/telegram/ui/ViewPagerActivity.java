@@ -159,6 +159,48 @@ public abstract class ViewPagerActivity extends BaseFragment {
         }
     }
 
+    /**
+     * LuxGram: other pages, or the same in another order. A page that stays keeps its fragment and its state, and the pager
+     * goes on showing the page it shows; when that one is gone, it shows `home`. Call it only while the pager rests.
+     * @param from what was at every position, @param to what is there now
+     */
+    protected void rearrangeFragments(int[] from, int[] to, int home) {
+        final SparseArray<FragmentState> stay = new SparseArray<>();
+        final ArrayList<FragmentState> gone = new ArrayList<>();
+        for (int i = 0; i < fragmentsArr.size(); i++) {
+            final int position = fragmentsArr.keyAt(i);
+            final int now = position < from.length ? indexOf(to, from[position]) : -1;
+            if (now >= 0) {
+                stay.put(now, fragmentsArr.valueAt(i));
+            } else {
+                gone.add(fragmentsArr.valueAt(i));
+            }
+        }
+        fragmentsArr.clear();
+        for (int i = 0; i < stay.size(); i++) {
+            fragmentsArr.put(stay.keyAt(i), stay.valueAt(i));
+        }
+        if (initialFragmentPosition >= 0) {
+            final int now = initialFragmentPosition < from.length ? indexOf(to, from[initialFragmentPosition]) : -1;
+            initialFragmentPosition = now >= 0 ? now : indexOf(to, home);
+        }
+        if (viewPager != null && fragmentView != null) {
+            final int current = viewPager.getCurrentPosition();
+            final int now = current < from.length ? indexOf(to, from[current]) : -1;
+            viewPager.setPosition(now >= 0 ? now : indexOf(to, home), now < 0);
+        }
+        for (FragmentState state : gone) {
+            dropFragment(state);
+        }
+    }
+
+    private static int indexOf(int[] list, int value) {
+        for (int i = 0; i < list.length; i++) {
+            if (list[i] == value) return i;
+        }
+        return -1;
+    }
+
     protected boolean canScrollBackward(MotionEvent ev) {
         return true;
     }
@@ -372,16 +414,20 @@ public abstract class ViewPagerActivity extends BaseFragment {
     protected void dropFragmentAtPosition(int position) {
         final FragmentState state = fragmentsArr.get(position);
         if (state != null) {
-            if (state.isFullyVisible) {
-                state.fragment.onBecomeFullyHidden();
-            }
-            if (state.isResumed) {
-                state.fragment.onPause();
-            }
-            state.fragment.onFragmentDestroy();
-            state.fragment.setParentLayout(null);
+            dropFragment(state);
         }
         fragmentsArr.remove(position);
+    }
+
+    private static void dropFragment(FragmentState state) {
+        if (state.isFullyVisible) {
+            state.fragment.onBecomeFullyHidden();
+        }
+        if (state.isResumed) {
+            state.fragment.onPause();
+        }
+        state.fragment.onFragmentDestroy();
+        state.fragment.setParentLayout(null);
     }
 
     @Override

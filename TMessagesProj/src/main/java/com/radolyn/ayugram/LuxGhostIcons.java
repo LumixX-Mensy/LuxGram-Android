@@ -3,6 +3,7 @@
  */
 package com.radolyn.ayugram;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
@@ -12,12 +13,14 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -83,6 +86,44 @@ public final class LuxGhostIcons extends Drawable {
     @Override
     public int getIntrinsicHeight() {
         return dp(AyuGhostSwitch.HEIGHT);
+    }
+
+    /** The same icons next to the title that the main screen draws while somebody has stories. */
+    @SuppressLint("ViewConstructor")
+    public static final class Row extends View {
+
+        private final LuxGhostIcons icons;
+
+        public Row(Context context) {
+            super(context);
+            icons = new LuxGhostIcons(context);
+        }
+
+        public void setColor(int value) {
+            icons.setColor(value);
+            invalidate();
+        }
+
+        /** The settings of the ghost may have changed. */
+        public void update() {
+            if (getMeasuredWidth() != icons.getIntrinsicWidth()) {
+                AndroidUtilities.runOnUIThread(this::requestLayout);
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            setMeasuredDimension(icons.getIntrinsicWidth(), dp(44));
+        }
+
+        @Override
+        protected void onDraw(@NonNull Canvas canvas) {
+            if (count() == 0) return;
+            final int height = icons.getIntrinsicHeight(), top = (getHeight() - height) / 2;
+            icons.setBounds(0, top, icons.getIntrinsicWidth(), top + height);
+            icons.draw(canvas);
+        }
     }
 
     @Override public void setAlpha(int alpha) {}

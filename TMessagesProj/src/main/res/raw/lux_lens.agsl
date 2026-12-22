@@ -1,0 +1,54 @@
+// The drop of glass over the tab bar, see LuxLens: what lies under it is larger in the middle and bends at the edge.
+uniform shader img;
+
+uniform float2 center;
+uniform float2 extent;     // half of the size
+uniform float depth;       // how far from the edge the glass is curved
+uniform float bend;        // how far past itself the very edge looks
+uniform float zoom;        // of the flat middle
+uniform float spread;      // how much the colours part at the edge
+uniform float shine;       // the light on the rim
+uniform float4 tint;       // premultiplied
+
+float outline(float2 p) {
+  float2 q = abs(p) - extent + extent.y;
+  return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - extent.y;
+}
+
+half4 main(float2 at) {
+  float2 p = at - center;
+  float d = outline(p);
+  if (d > 1.0) {
+    return half4(0.0);
+  }
+  float2 n = float2(outline(p + float2(1.0, 0.0)) - d, outline(p + float2(0.0, 1.0)) - d);
+  n = n / max(length(n), 0.001);
+
+  float rise = clamp(1.0 + d / depth, 0.0, 1.0);
+  float curve = 1.0 - sqrt(max(1.0 - rise * rise, 0.0));
+  float2 flat_part = center + p / zoom;
+  float2 lean = n * curve * bend;
+  half4 middle = img.eval(flat_part + lean);
+  half4 near = img.eval(flat_part + lean * (1.0 - spread));
+  half4 far = img.eval(flat_part + lean * (1.0 + spread));
+  // where one of them looks past the bar there is no colour to part
+  float red = near.r + middle.r * (1.0 - near.a);
+  float blue = far.b + middle.b * (1.0 - far.a);
+  float3 color = min(float3(red, middle.g, blue), float3(middle.a));
+  float alpha = middle.a;
+
+  color = tint.rgb + color * (1.0 - tint.a);
+  alpha = tint.a + alpha * (1.0 - tint.a);
+
+  // the light comes from above on the left and leaves below on the right, a thin shadow keeps the edge seen on white
+  float side = abs(dot(n, float2(-0.4472, -0.8944)));
+  float rim = smoothstep(-depth * 0.22, 0.0, d);
+  float dark = shine * 0.16 * rim;
+  color = color * (1.0 - dark);
+  alpha = dark + alpha * (1.0 - dark);
+  float light = shine * (0.14 * curve + (0.12 + 0.70 * side * side) * rim);
+  color = float3(light) + color * (1.0 - light);
+  alpha = light + alpha * (1.0 - light);
+
+  return half4(half3(color), half(alpha)) * half(clamp(0.5 - d, 0.0, 1.0));
+}

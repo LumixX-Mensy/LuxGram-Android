@@ -12,7 +12,6 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
-import org.telegram.messenger.LiteMode;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -24,7 +23,7 @@ import java.util.Set;
  */
 public final class LuxStyle {
 
-    private static final String CURRENT = "luxStyle", ACCENT = "luxAccent_", ADDED_FLAGS = "luxStyleFlags", ADDED_SNOW = "luxStyleSnow";
+    private static final String CURRENT = "luxStyle", ACCENT = "luxAccent_", ADDED_SNOW = "luxStyleSnow";
 
     public static final class Style {
         private final String en, ru;
@@ -193,17 +192,7 @@ public final class LuxStyle {
             prefs.edit().remove(ADDED_SNOW).apply();
         }
 
-        final int added = prefs.getInt(ADDED_FLAGS, 0);
-        if (style.scene == LuxScene.GLASS) {
-            final int missing = (LiteMode.FLAG_LIQUID_GLASS | LiteMode.FLAG_CHAT_BLUR) & ~LiteMode.getValue(true);
-            if (missing != 0) {
-                LiteMode.toggleFlag(missing, true);
-                prefs.edit().putInt(ADDED_FLAGS, added | missing).apply();
-            }
-        } else if (added != 0) {
-            LiteMode.toggleFlag(added, false);
-            prefs.edit().remove(ADDED_FLAGS).apply();
-        }
+        LuxLiquid.sync(style.scene == LuxScene.GLASS);
     }
 
     /**

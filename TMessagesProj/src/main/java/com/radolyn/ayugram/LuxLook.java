@@ -41,6 +41,7 @@ public final class LuxLook {
     /** Takes the room of one letter; an icon is drawn over it. */
     private static final String ICON_PLACE = "\u2003 ";
     private static final float DELETED_ALPHA = 0.55f;
+    private static final float BURNT_ALPHA = 0.6f;
 
     private static boolean storiesConfirmed;
 
@@ -76,7 +77,20 @@ public final class LuxLook {
         }
     }
 
+    /** In front of the time of a disappearing photo that was opened. */
+    public static String burntMark() {
+        return ICON_PLACE + AyuStrings.get(AyuStrings.BURNT) + " ";
+    }
+
     public static CharSequence colorDeletedMark(MessageObject message, CharSequence time) {
+        if (time != null && LuxOnce.burnt(message)) {
+            final int at = time.toString().indexOf(burntMark());
+            if (at >= 0) {
+                final SpannableString result = new SpannableString(time);
+                result.setSpan(new MarkSpan(R.drawable.lux_mark_burn, 0xFFFF9500), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                return result;
+            }
+        }
         if (time == null || message == null || message.messageOwner == null || !message.messageOwner.ayuDeleted) {
             return time;
         }
@@ -129,6 +143,9 @@ public final class LuxLook {
     }
 
     public static float messageAlpha(MessageObject message) {
+        if (LuxOnce.burnt(message)) {
+            return BURNT_ALPHA;
+        }
         return ExtraOption.DELETED_FADED.on && message != null && message.messageOwner != null && message.messageOwner.ayuDeleted
                 ? DELETED_ALPHA : 1f;
     }

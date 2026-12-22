@@ -173,14 +173,14 @@ public final class LuxScene {
         line.set(rect);
         line.inset(width / 2, width / 2);
         shape(line, Math.max(0, topRadius - width / 2), Math.max(0, bottomRadius - width / 2));
-        edgePaint(style, line, alpha, width);
+        edgePaint(style.edge, line, alpha, width);
         canvas.drawPath(path, edge);
     }
 
     /** The light that runs along the edge of a glass: bright above, gone in the middle, weak below. */
-    private static void edgePaint(LuxStyle.Style style, RectF rect, float alpha, float width) {
-        if (edgeShader == null || edgeColor != style.edge) {
-            edgeColor = style.edge;
+    private static void edgePaint(int color, RectF rect, float alpha, float width) {
+        if (edgeShader == null || edgeColor != color) {
+            edgeColor = color;
             edgeShader = new LinearGradient(0, 0, 0, 1, new int[]{edgeColor, Theme.multAlpha(edgeColor, 0.28f), Theme.multAlpha(edgeColor, 0.55f)}, new float[]{0, 0.45f, 1}, Shader.TileMode.CLAMP);
         }
         edgeMatrix.setScale(1, Math.max(1, rect.height()));
@@ -202,30 +202,27 @@ public final class LuxScene {
     /** What is poured over the blurred picture behind a popup menu, and its edge. */
     static void menu(Canvas canvas, RectF rect, float radius, float alpha, boolean blind) {
         final LuxStyle.Style style = active;
-        if (style == null) {
+        if (style == null && !LuxLiquid.on()) {
             return;
         }
-        fill.setColor(Theme.multAlpha(ColorUtils.setAlphaComponent(style.solid(), blind ? 0xF2 : style.scene == GLASS ? 0x80 : 0xC4), alpha));
+        fill.setColor(Theme.multAlpha(style == null ? LuxLiquid.menu(blind)
+                : ColorUtils.setAlphaComponent(style.solid(), blind ? 0xF2 : LuxLiquid.on() ? 0x80 : 0xC4), alpha));
         canvas.drawRoundRect(rect, radius, radius, fill);
         final float width = dpf2(0.9f);
         line.set(rect);
         line.inset(width / 2, width / 2);
-        edgePaint(style, line, alpha, width);
+        edgePaint(style == null ? 0x99FFFFFF : style.edge, line, alpha, width);
         canvas.drawRoundRect(line, radius - width / 2, radius - width / 2, edge);
     }
 
     /** The colour poured into a panel of blurred glass: much thinner in the glass style than Telegram has it. */
     public static int tint(int color) {
-        final int alpha = Color.alpha(color);
-        if (!glass() || alpha == 0 || alpha == 255) {
-            return color;
-        }
-        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color | 0xFF000000, 0xFFFFFFFF, 0.10f), Math.min(alpha, 0x57));
+        return LuxLiquid.tint(color);
     }
 
     /** The rim of a glass panel. */
     public static int rim(int color, boolean top) {
-        return color != 0 && glass() ? top ? 0x73FFFFFF : 0x33FFFFFF : color;
+        return LuxLiquid.rim(color, top);
     }
 
     /** A plain fade under a header or over the tabs: only a breath of it, or it would lie on the scene as a stripe. */

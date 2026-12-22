@@ -13586,6 +13586,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         actionBar.setTitle(ssb, statusDrawable);
         actionBar.setTitleTap(tapWidth, this::toggleGhostMode, this::openGhostSettings);
+        if (dialogStoriesCell != null) {
+            dialogStoriesCell.invalidateGhostSwitch();
+        }
     }
 
     private void invalidateGhostSwitch() {
@@ -13769,7 +13772,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (getMessagesController().callsTabShown()) {
+        if (!com.radolyn.ayugram.LuxTabs.isShown(currentAccount, com.radolyn.ayugram.LuxTabs.SETTINGS)) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
             });

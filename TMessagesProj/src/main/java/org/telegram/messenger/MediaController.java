@@ -1285,6 +1285,30 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private Runnable recordStartRunnable;
     private DispatchQueue2 recordQueue;
     private DispatchQueue2 fileEncodingQueue;
+    /** LuxGram: another voice for the recorder before V2, which goes on with a draft that is older than this start of the app. */
+    private org.telegram.utils.recorder.audio.VoiceChanger legacyVoice;
+
+    private void prepareLegacyVoice() {
+        final int voice = com.radolyn.ayugram.LuxChoice.VOICE.value, rate = sampleRate;
+        fileEncodingQueue.postRunnable(() -> {
+            if (legacyVoice != null) legacyVoice.recycle();
+            legacyVoice = new org.telegram.utils.recorder.audio.VoiceChanger.Keeper(voice).next(rate);
+        });
+    }
+
+    /** The voice of the recording that is made now or is paused can still be changed. */
+    public boolean canChangeRecordingVoice() {
+        return audioRecorderV2Active && !audioRecorderV2Stopping && audioRecorderV2Controller != null && audioRecorderV2Controller.canChangeVoice();
+    }
+
+    public boolean isVoiceChangeable() {
+        return audioRecorderV2Active;
+    }
+
+    /** @return false when the recording stays as it was */
+    public boolean setRecordingVoice(int voice) {
+        return canChangeRecordingVoice() && audioRecorderV2Controller.setVoice(voice);
+    }
     private Runnable recordRunnable = new Runnable() {
         @Override
         public void run() {
@@ -1343,6 +1367,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     final ByteBuffer finalBuffer = buffer;
                     final boolean flush = len != buffer.capacity();
                     fileEncodingQueue.postRunnable(() -> {
+                        if (legacyVoice != null) {
+                            legacyVoice.push(finalBuffer, finalBuffer.limit() / 2);
+                            final int spoken = legacyVoice.pull(finalBuffer, Math.min(legacyVoice.ready(), finalBuffer.capacity() / 2));
+                            finalBuffer.position(0);
+                            finalBuffer.limit(spoken * 2);
+                        }
                         while (finalBuffer.hasRemaining()) {
                             int oldLimit = -1;
                             if (finalBuffer.remaining() > fileBuffer.remaining()) {
@@ -5198,6 +5228,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             return super.delete();
                         }
                     };
+                    prepareLegacyVoice();
                     if (startRecord(recordingAudioFile.getPath(), sampleRate) == 0) {
                         AndroidUtilities.runOnUIThread(() -> {
                             recordStartRunnable = null;
@@ -5245,7 +5276,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.recordStartError, guid));
             return;
         }
-        if (shouldUseAudioRecorderV2(currentAccount)) {
+        if (shouldUseAudioRecorderV2(currentAccount) || com.radolyn.ayugram.LuxChoice.VOICE.value != 0) {
             startRecordingV2(
                     currentAccount,
                     dialogId,
@@ -5303,6 +5334,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 FileLog.d("start recording internal " + recordingAudioFile.getPath() + " " + recordingAudioFile.exists());
             }
             AutoDeleteMediaTask.lockFile(recordingAudioFile);
+            prepareLegacyVoice();
             try {
                 if (startRecord(recordingAudioFile.getPath(), sampleRate) == 0) {
                     AndroidUtilities.runOnUIThread(() -> {

@@ -63,6 +63,7 @@ final class AudioRecorderV2Controller {
                 .setMinimumDurationMs(700L)
                 .setMaximumDurationMs(0L)
                 .setNoiseSuppression(SharedSettings.audioRecorderNoiseSuppression.get())
+                .setVoice(com.radolyn.ayugram.LuxChoice.VOICE.value)
                 .setPreviewPlaybackEnabled(false)
                 .setListener(new AudioRecordingSession.Listener() {
                     @Override
@@ -207,6 +208,14 @@ final class AudioRecorderV2Controller {
             return session.resumeRecording();
         }
         return false;
+    }
+
+    boolean canChangeVoice() {
+        return !finishRequested && !released && session.canChangeVoice();
+    }
+
+    boolean setVoice(int voice) {
+        return !finishRequested && !released && session.setVoice(voice);
     }
 
     boolean setTrimRange(long startMs, long endMs) {

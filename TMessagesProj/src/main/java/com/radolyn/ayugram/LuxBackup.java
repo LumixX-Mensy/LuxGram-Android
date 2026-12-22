@@ -227,6 +227,7 @@ public final class LuxBackup {
             final int number = (Integer) value;
             switch (key) {
                 case "stickerSize": return number >= 25 && number <= 70;
+                case LuxLiquid.CLEAR: return number >= 0 && number <= 100;
                 case "avatarCorners": return number >= 0 && number <= 100;
                 case "doubleTapAction": return number >= ExtraOption.DOUBLE_TAP_REACTION && number <= ExtraOption.DOUBLE_TAP_EDIT;
                 case "lux_round_video_bitrate": return number == 0 || number >= 500_000 && number <= 20_000_000;
@@ -234,6 +235,7 @@ public final class LuxBackup {
             }
         }
         if (value instanceof String) {
+            if (LuxTabs.KEY.equals(key)) return LuxTabs.isValid((String) value);
             if (NAMES.contains(key)) return true; // an unknown name is read as the default one
             if (!FILTERS.equals(key)) return false;
             try {

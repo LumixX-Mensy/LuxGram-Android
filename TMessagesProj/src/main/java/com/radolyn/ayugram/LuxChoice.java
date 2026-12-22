@@ -26,7 +26,13 @@ public enum LuxChoice {
 
     SEEK("seekStep", 1,
         new String[]{"Double tap on a video skips", "Перемотка видео двойным нажатием"},
-        new String[]{"5 s", "5 сек."}, new String[]{"10 s", "10 сек."}, new String[]{"15 s", "15 сек."}, new String[]{"30 s", "30 сек."});
+        new String[]{"5 s", "5 сек."}, new String[]{"10 s", "10 сек."}, new String[]{"15 s", "15 сек."}, new String[]{"30 s", "30 сек."}),
+
+    /** The order is the one of lux::Voice. */
+    VOICE("voiceChanger", 0,
+        new String[]{"Change my voice", "Подменить голос"},
+        new String[]{"My own voice", "Свой голос"}, new String[]{"Child", "Ребёнок"}, new String[]{"Girl", "Девушка"},
+        new String[]{"Man", "Мужчина"}, new String[]{"Rough man", "Грубый мужчина"}, new String[]{"Demon", "Демон"});
 
     private static final int[] SEEK_SECONDS = {5, 10, 15, 30};
 

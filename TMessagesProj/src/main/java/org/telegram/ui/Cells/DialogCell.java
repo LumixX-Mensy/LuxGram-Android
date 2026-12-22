@@ -1334,6 +1334,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         currentDialogFolderDialogsCount = 0;
         CharSequence nameString = "";
+        boolean isPersonName = false;
         String timeString = "";
         String countString = null;
         String mentionString = null;
@@ -2314,6 +2315,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         nameString = showTopicIconInName ? ForumUtilities.getTopicSpannedName(forumTopic, Theme.dialogs_namePaint[paintIndex], topicIconInName, false) : AndroidUtilities.escape(forumTopic.title);
                     } else {
                         nameString = AndroidUtilities.escape(UserObject.getUserName(user));
+                        isPersonName = true;
                     }
                 }
                 if (nameString != null && nameString.length() == 0) {
@@ -2453,6 +2455,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
             if (nameString instanceof String) {
                 nameString = ((String) nameString).replace('\n', ' ');
+            }
+            if (isPersonName) {
+                nameString = com.radolyn.ayugram.LuxBadge.add(nameString, user, Theme.dialogs_namePaint[paintIndex], ellipsizeWidth);
             }
             CharSequence nameStringFinal = nameString;
             if (nameLayoutEllipsizeByGradient) {

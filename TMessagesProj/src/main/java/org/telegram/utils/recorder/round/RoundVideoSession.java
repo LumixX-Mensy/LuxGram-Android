@@ -244,6 +244,7 @@ public final class RoundVideoSession {
         private long maximumDurationMs = DEFAULT_MAXIMUM_DURATION_MS;
         private boolean compositionEnabled = true;
         private boolean appendOnlyOutput;
+        private int voice;
         private Listener listener;
         private OutputListener outputListener;
         private ScreenFlashController screenFlashController;
@@ -304,6 +305,12 @@ public final class RoundVideoSession {
          */
         public @NonNull Builder setAppendOnlyOutput(boolean enabled) {
             appendOnlyOutput = enabled;
+            return this;
+        }
+
+        /** LuxGram: 0 is the own voice, see LuxChoice.VOICE. */
+        public @NonNull Builder setVoice(int value) {
+            voice = value;
             return this;
         }
 
@@ -567,6 +574,7 @@ public final class RoundVideoSession {
     private final boolean compositionEnabled;
     private final boolean appendOnlyOutput;
     private final long maximumDurationMs;
+    private final org.telegram.utils.recorder.audio.VoiceChanger.Keeper voice;
 
     private State state = State.IDLE;
     private CameraFacing requestedFacing;
@@ -588,6 +596,7 @@ public final class RoundVideoSession {
     private boolean finishWithAudio;
     private boolean cancelAfterCameraStops;
     private boolean pauseAfterRecordingStarts;
+    private boolean restartAfterCameraStops;
     private boolean cameraStopPending;
     private boolean cleanupStarted;
     /** The host released the session while FINISHING; resources go once the output completes. */
@@ -642,6 +651,7 @@ public final class RoundVideoSession {
         requestedCameraResolution = builder.cameraResolution;
         requestedFrameRate = builder.frameRate;
         maximumDurationMs = builder.maximumDurationMs;
+        voice = new org.telegram.utils.recorder.audio.VoiceChanger.Keeper(builder.voice);
         compositionEnabled = builder.compositionEnabled;
         appendOnlyOutput = builder.appendOnlyOutput;
         listener = builder.listener;
@@ -666,6 +676,7 @@ public final class RoundVideoSession {
                 requestedCameraResolution,
                 requestedFrameRate,
                 compositionEnabled,
+                voice,
                 diagnostics,
                 cameraCallback
         );
@@ -702,6 +713,54 @@ public final class RoundVideoSession {
         cameraStopPending = cameraController.stopSegment();
         if (!cameraStopPending) fail(new IllegalStateException("Unable to stop the camera segment"));
         return true;
+    }
+
+    /**
+     * LuxGram: another voice. The sound is already in the video, so the recording begins once more and nothing with the
+     * voice before stays.
+     */
+    @MainThread
+    public boolean restartWithVoice(int value) {
+        requireMainThread();
+        if (state != State.RECORDING) return false;
+        diagnostics.log("restart with another voice: durationMs=" + getRecordedDurationMs());
+        voice.setVoice(value);
+        recordedDurationMs = 0;
+        disableCameraEffects();
+        mainHandler.removeCallbacks(durationLimitRunnable);
+        restartAfterCameraStops = true;
+        setState(State.RESUMING);
+        cameraStopPending = cameraController.stopSegment();
+        if (!cameraStopPending) fail(new IllegalStateException("Unable to stop the camera segment"));
+        return true;
+    }
+
+    private void startAnew() {
+        final RoundVideoMp4Writer oldWriter = writer;
+        final OutputGeneration oldGeneration = outputGeneration;
+        fileExecutor.execute(() -> {
+            try {
+                ensureNotCancelled();
+                try {
+                    oldWriter.closeForReplacement();
+                } catch (IOException e) {
+                    diagnostics.log("the video with the voice before was too short to be closed");
+                }
+                invalidateOutput(oldGeneration, OutputInvalidationReason.TRIMMED);
+                createOutputGenerationOnFileThread(true);
+                mainHandler.post(() -> {
+                    if (state != State.RESUMING) return;
+                    previewSourceDurationMs = 0;
+                    trimStartMs = trimEndMs = 0;
+                    setState(State.STARTING);
+                    cameraController.startSegment(writer, 0, requestedFacing);
+                });
+            } catch (Exception e) {
+                mainHandler.post(() -> fail(asException(e)));
+            } finally {
+                RoundVideoRemuxer.erase(oldWriter.getFile());
+            }
+        });
     }
 
     /** Applies the selected trim range and continues recording with the requested camera. */
@@ -1075,6 +1134,11 @@ public final class RoundVideoSession {
         if (cancelAfterCameraStops) {
             cancelAfterCameraStops = false;
             finishCancellation();
+            return;
+        }
+        if (restartAfterCameraStops) {
+            restartAfterCameraStops = false;
+            if (state == State.RESUMING) startAnew();
             return;
         }
         if (finishAfterCameraStops) {

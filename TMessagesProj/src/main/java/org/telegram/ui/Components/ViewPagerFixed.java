@@ -923,6 +923,11 @@ public class ViewPagerFixed extends FrameLayout {
     }
 
     public void setPosition(int position) {
+        setPosition(position, false);
+    }
+
+    /** @param again LuxGram: the page at this position is another one now, it has to be bound even when the number is the same */
+    public void setPosition(int position, boolean again) {
         if (adapter == null) {
             currentPosition = position;
             onTabAnimationUpdateInternal(false);
@@ -935,7 +940,7 @@ public class ViewPagerFixed extends FrameLayout {
             removeView(viewPages[1]);
             viewPages[1] = null;
         }
-        if (currentPosition != position) {
+        if (currentPosition != position || again && adapter != null) {
             int oldPosition = currentPosition;
             currentPosition = position;
             nextPosition = 0;

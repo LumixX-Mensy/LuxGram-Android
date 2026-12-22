@@ -396,9 +396,58 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
     }
 
+    private boolean beginningAnew;
+
+    @Override
+    public boolean canChangeVoice() {
+        return session != null && stateInfo != null && pendingSend == null && !finishRequested && (
+                stateInfo.getState() == RoundVideoSession.State.STARTING
+                        || stateInfo.getState() == RoundVideoSession.State.RESUMING
+                        || stateInfo.getState() == RoundVideoSession.State.RECORDING
+        );
+    }
+
+    @Override
+    public void changeVoice(int voice) {
+        if (voice == com.radolyn.ayugram.LuxChoice.VOICE.value) return;
+        if (session == null) {
+            com.radolyn.ayugram.LuxChoice.VOICE.set(voice);
+            return;
+        }
+        if (!isRecordingState()) return;
+        if (getCurrentDurationMs() < 3000L) {
+            beginAnew(voice);
+            return;
+        }
+        final RoundVideoSession asked = session;
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), resourcesProvider)
+                .setTitle(com.radolyn.ayugram.LuxVoices.anewTitle())
+                .setMessage(com.radolyn.ayugram.LuxVoices.anewText())
+                .setPositiveButton(com.radolyn.ayugram.LuxVoices.anew(), (dialog, which) -> {
+                    if (session == asked && isRecordingState()) beginAnew(voice);
+                })
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void beginAnew(int voice) {
+        beginningAnew = true;
+        com.radolyn.ayugram.LuxChoice.VOICE.set(voice);
+        if (!session.restartWithVoice(voice)) {
+            beginningAnew = false;
+            return;
+        }
+        lastVisibleDurationMs = 0L;
+        progressView.setProgress(0f);
+        dispatchRecordingUiFrame(0L);
+        BulletinFactory.of(this, resourcesProvider)
+                .createSimpleBulletin(getContext().getDrawable(com.radolyn.ayugram.LuxVoices.buttonIcon(voice)), com.radolyn.ayugram.LuxVoices.startedAnew())
+                .show();
+    }
+
     @Override
     public boolean isPaused() {
-        return stateInfo != null && (
+        return stateInfo != null && !beginningAnew && (
                 stateInfo.getState() == RoundVideoSession.State.PAUSING
                         || stateInfo.getState() == RoundVideoSession.State.PREVIEWING
                         || stateInfo.getState() == RoundVideoSession.State.RESUMING
@@ -445,6 +494,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 // LuxGram: the composition blurs everything outside of the circle and draws the logo there
                 .setCompositionEnabled(!sendAsSquare && SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
+                .setVoice(com.radolyn.ayugram.LuxChoice.VOICE.value)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
@@ -819,6 +869,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             // the slider can be moved a moment before the camera takes it
             if (info.canControlCamera()) applyZoom();
             lastVisibleDurationMs = Math.max(lastVisibleDurationMs, info.getRecordedDurationMs());
+            if (info.getState() != RoundVideoSession.State.RESUMING && info.getState() != RoundVideoSession.State.STARTING
+                    && previous != RoundVideoSession.State.RECORDING) {
+                beginningAnew = false;
+            }
             if (info.getState() == RoundVideoSession.State.RECORDING) {
                 stopHeavyOperations();
                 hideInitialPlaceholder();
