@@ -5,6 +5,7 @@
 # Without them the sources are only checked: they are built, and nothing is given to anybody.
 name: Build
 
+# GitHub does not start this after a push that replaces the whole history. Then press Run workflow on the page Actions.
 on:
   push:
     branches: [main]
