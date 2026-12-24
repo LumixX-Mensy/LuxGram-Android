@@ -34,6 +34,7 @@ public class AyuSettingsActivity extends LuxFragment {
 
     private LinearLayout header;
     private Status ghost, quality, privacy;
+    private LuxUpdateCard update;
 
     @Override
     protected void createViews(Context context) {
@@ -66,6 +67,7 @@ public class AyuSettingsActivity extends LuxFragment {
         line.addView(privacy, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 0, 0, 0, 0));
         header.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 18, 12, 14));
         updateStatus();
+        update = own(new LuxUpdateCard(context, this));
     }
 
     private void updateStatus() {
@@ -123,6 +125,11 @@ public class AyuSettingsActivity extends LuxFragment {
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         updateStatus();
         items.add(UItem.asCustomShadow(header, LayoutHelper.WRAP_CONTENT));
+
+        if (LuxUpdate.isAvailable()) {
+            items.add(card(update));
+            gap(items);
+        }
 
         items.add(page(LuxPageActivity.GHOST, IconBackgroundColors.PURPLE, R.drawable.lux_settings_ghost,
                 "Read, be online, type and watch stories unnoticed", "Читать, быть в сети, печатать и смотреть истории незаметно",
