@@ -7775,6 +7775,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             photoEntry.original = false;
                             photoEntry.highQuality = false;
                         } else if (photoEntry.isHighQuality()) {
+                            photoEntry.original = false;
                             photoEntry.highQuality = false;
                         } else {
                             photoEntry.highQuality = true;
@@ -11875,6 +11876,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         SharedConfig.saveConfig();
+
+        if (compressItem != null && entry instanceof MediaController.PhotoEntry && (!entry.isVideo || entry.isLivePhoto())) {
+            compressItem.setPhotoState(((MediaController.PhotoEntry) entry).isHighQuality(), isOriginalQuality()); // LuxGram: edited, so HD instead of OS
+        }
 
         if (savedFilterState != null) {
             entry.savedFilterState = editState.savedFilterState = savedFilterState;

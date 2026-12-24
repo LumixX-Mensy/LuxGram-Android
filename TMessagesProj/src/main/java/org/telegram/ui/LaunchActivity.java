@@ -6744,7 +6744,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             info.canDeleteAfter = entry.canDeleteAfter;
             info.highQuality = entry.isHighQuality();
             info.original = entry.isOriginalQuality();
-            if (info.original && entry.imagePath != null) {
+            if (info.highQuality && !entry.isVideo && entry.imagePath != null) {
                 info.originalPhotoEntry = entry.clone();
             }
             infos.add(info);

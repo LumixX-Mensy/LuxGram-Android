@@ -526,7 +526,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             return original != null ? original : com.radolyn.ayugram.AyuConfig.sendOriginalQuality;
         }
         public boolean isHighQuality() {
-            if (isOriginalQuality())
+            if (original != null ? original : com.radolyn.ayugram.AyuConfig.sendOriginalQuality)
                 return true; // where the original cannot go, HD is the next best
             if (highQuality == null)
                 return SharedConfig.photoHighQualityDefault;
@@ -940,11 +940,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
         }
 
-        /** LuxGram: a photo with a timer, a blur or a price can only go as a photo, not as a file. */
+        /**
+         * LuxGram: a photo with a timer, a blur or a price can only go as a photo, not as a file.
+         * An edited one is drawn again and is no original any more: it goes as a photo in HD, without the name of a file.
+         */
         @Override
         public boolean isOriginalQuality() {
             return super.isOriginalQuality()
-                    && (isVideo && !isLivePhoto() || ttl == 0 && !hasSpoiler && starsAmount == 0);
+                    && (isVideo && !isLivePhoto() || ttl == 0 && !hasSpoiler && starsAmount == 0 && imagePath == null);
         }
 
         public void rebuildPhoto(boolean highQuality) {

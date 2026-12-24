@@ -7333,7 +7333,7 @@ public class Theme {
                         } else {
                             if ((idx = line.indexOf('=')) != -1) {
                                 String key = line.substring(0, idx);
-                                String param = line.substring(idx + 1);
+                                String param = line.substring(idx + 1).trim(); // LuxGram: a Windows line ending made every #colour transparent
                                 int value;
                                 if (param.length() > 0 && param.charAt(0) == '#') {
                                     try {
