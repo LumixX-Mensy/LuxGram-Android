@@ -397,6 +397,9 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
                 if (backgroundBuffer != null) {
                     lastFrameDecodeTime = System.currentTimeMillis();
 
+                    if (!seekWas && metaData[3] > 0 && luxEverySecondFrame()) {
+                        mDecoder.getVideoFrame(null, false, startTime, endTime, loop);
+                    }
                     if (mDecoder.getVideoFrame(backgroundBuffer.bitmap, false, startTime, endTime, loop) == 0) {
                         AndroidUtilities.runOnUIThread(uiRunnableNoFrame);
                         return;
@@ -1396,6 +1399,14 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         AndroidUtilities.executeOnUIThread(this::checkChoreographerInternal);
     }
 
+    /**
+     * LuxGram: a video of 50 or 60 frames a second that plays by itself in a chat shows every second one. Each frame of it draws
+     * the whole chat with its glass again, that was most of the heat; opened on the whole screen the video has all its frames.
+     */
+    private boolean luxEverySecondFrame() {
+        return !isWebmSticker && metaData[5] > 40;
+    }
+
     private static int activeChoreographersCount;
     private boolean isChoreographerRegistered;
 
@@ -1403,7 +1414,7 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
     private void checkChoreographerInternal() {
         if (isRunning && !isPaused && !isStaticVideoDetected) {
             if (!isChoreographerRegistered) {
-                final int fps = metaData[5];
+                final int fps = luxEverySecondFrame() ? (metaData[5] + 1) / 2 : metaData[5];
                 if (fps <= 0) {
                     return;
                 }

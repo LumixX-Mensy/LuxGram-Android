@@ -892,7 +892,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (item.instanceOf(AccountCell.Factory.class)) {
             final int account = item.intValue;
             if (LaunchActivity.instance != null) {
-                LaunchActivity.instance.switchToAccount(account, true);
+                LaunchActivity.instance.luxSwitchToAccount(account);
             }
             return;
         } else if (item.instanceOf(SettingsSearchCell.Factory.class)) {

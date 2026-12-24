@@ -165,6 +165,33 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     public void onDraw(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (recyclerView != parent) return;
         updateBackgroundColor();
+        luxCardsCount = 0;
+        drawCards(canvas);
+        for (int i = 0; i < luxCardsCount; i += 7) {
+            backgroundRect.set(luxCards[i], luxCards[i + 1], luxCards[i + 2], luxCards[i + 3]);
+            com.radolyn.ayugram.LuxLiquid.card(canvas, backgroundRect, luxCards[i + 4], luxCards[i + 5], luxCards[i + 6], parent.getSectionColorForDecoration());
+        }
+    }
+
+    /** LuxGram: the cards of this frame, to pour the light of the glass over them when all are painted. */
+    private float[] luxCards = new float[7 * 8];
+    private int luxCardsCount;
+
+    private void addLuxCard(float topRadius, float bottomRadius, float alpha) {
+        if (capturingSections || !com.radolyn.ayugram.LuxLiquid.on()) return;
+        if (luxCardsCount + 7 > luxCards.length) {
+            luxCards = java.util.Arrays.copyOf(luxCards, luxCards.length * 2);
+        }
+        luxCards[luxCardsCount++] = backgroundRect.left;
+        luxCards[luxCardsCount++] = backgroundRect.top;
+        luxCards[luxCardsCount++] = backgroundRect.right;
+        luxCards[luxCardsCount++] = backgroundRect.bottom;
+        luxCards[luxCardsCount++] = topRadius;
+        luxCards[luxCardsCount++] = bottomRadius;
+        luxCards[luxCardsCount++] = alpha;
+    }
+
+    private void drawCards(Canvas canvas) {
         if (!drawBackground || onScene()) {
             drawSectionsBackgrounds(canvas);
             return;
@@ -503,6 +530,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
             return;
         }
         drawSectionRect(canvas, backgroundRect, drawAlpha);
+        addLuxCard(isTopWithContentAbove(drawFrom) ? 0.0f : radius * drawAlpha, radius * drawAlpha, drawAlpha);
         addAnimatedGroup(drawFrom, drawTo, drawAlpha, drawAlpha);
     }
 
@@ -540,6 +568,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
                     drawSectionBackground.run(canvas, backgroundRect, isTopWithContentAbove(from) ? 0.0f : radius, radius, 1.0f);
                 } else {
                     drawSectionRect(canvas, backgroundRect, 1.0f);
+                    addLuxCard(isTopWithContentAbove(from) ? 0.0f : radius, radius, 1.0f);
                 }
             }
         }
@@ -556,12 +585,18 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
                 Math.min(parent.getHeight() - (parent.applyPaddingToSections ? parent.getPaddingBottom() : -radius), RecyclerListView.bottom(to) + (hasBelow ? radius : 0.0f) - bottomMargin)
         );
         if (backgroundRect.bottom < backgroundRect.top) return;
-        if (ownCorners || onScene()) {
+        final boolean own = ownCorners || onScene(), glass = !own && com.radolyn.ayugram.LuxLiquid.on();
+        if (own || glass) {
             // rounded where the section starts or ends on the screen, as the corners of onDrawOver would be
             final int fromPosition = parent.getChildAdapterPosition(from);
             final int toPosition = parent.getChildAdapterPosition(to);
             final boolean topRounded = !hasAbove && !isSectionPosition(fromPosition - 1) && !RecyclerListView.hasSectionContentAboveTop(from);
             final boolean bottomRounded = !hasBelow && !isSectionPosition(toPosition + 1);
+            if (glass) {
+                drawSectionRect(canvas, backgroundRect, from.getAlpha());
+                addLuxCard(topRounded ? radius : 0.0f, bottomRounded ? radius : 0.0f, from.getAlpha());
+                return;
+            }
             drawSectionBackground.run(canvas, backgroundRect, topRounded ? radius : 0.0f, bottomRounded ? radius : 0.0f, from.getAlpha());
             return;
         }

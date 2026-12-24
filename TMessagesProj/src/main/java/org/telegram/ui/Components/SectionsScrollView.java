@@ -426,6 +426,12 @@ public class SectionsScrollView extends ScrollView implements IBlur3Capture {
         } else {
             drawSectionsBackgrounds(canvas);
         }
+        if (!scene && com.radolyn.ayugram.LuxLiquid.on()) {
+            for (int i = 0; i < sectionsCount; i += SECTION_VALUES_COUNT) {
+                cornerDst.set(sections[i], sections[i + 1], sections[i + 2], sections[i + 3]);
+                com.radolyn.ayugram.LuxLiquid.card(canvas, cornerDst, sectionRadius, sectionRadius, sections[i + 4], Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            }
+        }
         super.dispatchDraw(canvas);
         if (!scene) {
             drawSectionCorners(canvas); // cut out of the background colour, and here it is a picture

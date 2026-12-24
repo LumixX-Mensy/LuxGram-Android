@@ -2220,7 +2220,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         return containerView.getMeasuredHeight() - containerViewTop;
     }
 
-    private boolean showSendersName = true;
+    private boolean showSendersName = true, luxHideCaption;
     private ActionBarPopupWindow sendPopupWindow;
     private boolean onSendLongClick(View view) {
         if (parentActivity == null) {
@@ -2272,9 +2272,30 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             sendPopupLayout1.addView(hideSendersNameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
             hideSendersNameView.setTextAndIcon(false ? LocaleController.getString(R.string.HideSenderNames) : LocaleController.getString(R.string.HideSendersName), 0);
             hideSendersNameView.setChecked(!showSendersName);
+            // LuxGram: the caption can stay behind too, but only together with the name
+            final ActionBarMenuSubItem hideCaptionView = com.radolyn.ayugram.LuxForward.hasCaption(sendingMessageObjects)
+                    ? new ActionBarMenuSubItem(getContext(), true, false, true, resourcesProvider) : null;
+            if (hideCaptionView != null) {
+                if (darkTheme) {
+                    hideCaptionView.setTextColor(getThemedColor(Theme.key_voipgroup_nameText));
+                }
+                sendPopupLayout1.addView(hideCaptionView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+                hideCaptionView.setTextAndIcon(LocaleController.getString(R.string.HideCaption), 0);
+                hideCaptionView.setChecked(luxHideCaption = false);
+                hideCaptionView.setOnClickListener(e -> {
+                    hideCaptionView.setChecked(luxHideCaption = !luxHideCaption);
+                    if (luxHideCaption) {
+                        showSendersNameView.setChecked(showSendersName = false);
+                        hideSendersNameView.setChecked(true);
+                    }
+                });
+            }
             showSendersNameView.setOnClickListener(e -> {
                 showSendersNameView.setChecked(showSendersName = true);
                 hideSendersNameView.setChecked(!showSendersName);
+                if (hideCaptionView != null) {
+                    hideCaptionView.setChecked(luxHideCaption = false);
+                }
             });
             hideSendersNameView.setOnClickListener(e -> {
                 showSendersNameView.setChecked(showSendersName = false);
@@ -2480,7 +2501,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         params.monoForumPeer = monoForumPeerId;
                         SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
                     }
-                    result = SendMessagesHelper.getInstance(currentAccount).sendMessage(sendingMessageObjects, key, !showSendersName,false, withSound, 0, 0, replyTopMsg, video_timestamp, price == null ? 0 : price, monoForumPeerId, null);
+                    result = SendMessagesHelper.getInstance(currentAccount).sendMessage(sendingMessageObjects, key, !showSendersName, luxHideCaption, withSound, 0, 0, replyTopMsg, video_timestamp, price == null ? 0 : price, monoForumPeerId, null);
                     if (result != 0) {
                         removeKeys.add(key);
                     }

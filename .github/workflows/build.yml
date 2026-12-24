@@ -128,7 +128,13 @@ jobs:
             -Pluxgram.abi=arm64-v8a -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
             '-Dorg.gradle.jvmargs=-Xmx7g -XX:MaxMetaspaceSize=1g' --max-workers=4
           rm local.properties
-          cp TMessagesProj_App/build/intermediates/apk/afat/release/app.apk unsigned.apk
+          made=TMessagesProj_App/build/intermediates/apk/afat/release
+          cp $made/app.apk unsigned.apk
+          # what Android compiles while an update is being installed, see LuxInstall
+          mkdir -p dm/assets
+          cp $made/baselineProfiles/0/app.dm dm/assets/luxgram-31.dm
+          cp $made/baselineProfiles/1/app.dm dm/assets/luxgram-28.dm
+          jar --update --file=unsigned.apk --no-compress -C dm assets
 
       - name: Sign
         if: needs.look.outputs.mode == 'release'

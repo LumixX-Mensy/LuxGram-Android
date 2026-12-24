@@ -108,7 +108,7 @@ You need Android Studio (or only its command line tools), JDK 17, Android SDK 36
 
    `-Pluxgram.abi=arm64-v8a` makes a smaller file, only for modern phones.
 
-`google-services.json` holds no real data. So a closed app gets no notifications yet. For them you need a project of your own in [Firebase](https://console.firebase.google.com) and its key in the settings of your app on [my.telegram.org](https://my.telegram.org): without a push key Telegram answers `APP_PUSH_APIKEY_MISSING`.
+`google-services.json` holds no real data. So LuxGram keeps one quiet connection to Telegram of its own, and notifications come to a closed app through it. It can be switched off in the LuxGram settings. For notifications through Google you need a project of your own in [Firebase](https://console.firebase.google.com) and its key in the settings of your app on [my.telegram.org](https://my.telegram.org): without a push key Telegram answers `APP_PUSH_APIKEY_MISSING`.
 
 The author builds and checks the arm64 version on one phone, a Samsung with Android 17. The app itself starts from Android 6.
 

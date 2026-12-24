@@ -1141,6 +1141,7 @@ public class NotificationsController extends BaseController implements Notificat
             }
             return;
         }
+        com.radolyn.ayugram.LuxWatch.arrived(currentAccount, messageObjects);
 
         ArrayList<MessageObject> popupArrayAdd = new ArrayList<>(0);
         notificationsQueue.postRunnable(() -> {
@@ -1887,6 +1888,9 @@ public class NotificationsController extends BaseController implements Notificat
         if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter) {
             return LocaleController.getString(R.string.NotificationHiddenMessage);
         }
+        if (com.radolyn.ayugram.LuxChatRules.hasPassword(messageObject.getDialogId())) { // LuxGram: only that something came
+            return com.radolyn.ayugram.LuxChatRules.hidden();
+        }
         long dialogId = messageObject.messageOwner.dialog_id;
         long chat_id = messageObject.messageOwner.peer_id.chat_id != 0 ? messageObject.messageOwner.peer_id.chat_id : messageObject.messageOwner.peer_id.channel_id;
         long fromId = messageObject.messageOwner.peer_id.user_id;
@@ -2582,6 +2586,9 @@ public class NotificationsController extends BaseController implements Notificat
     private String getStringForMessage(MessageObject messageObject, boolean shortMessage, boolean[] text, boolean[] preview) {
         if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter) {
             return LocaleController.getString(R.string.YouHaveNewMessage);
+        }
+        if (!messageObject.isStoryPush && !messageObject.isStoryMentionPush && com.radolyn.ayugram.LuxChatRules.hasPassword(messageObject.getDialogId())) {
+            return com.radolyn.ayugram.LuxChatRules.hidden();
         }
         if (messageObject.isStoryPush || messageObject.isStoryMentionPush) {
             return "!" + messageObject.messageOwner.message;

@@ -76,9 +76,10 @@ public final class LuxBackup {
         return result;
     }
 
-    public static boolean save(Uri uri) {
+    /** With a password it takes a noticeable moment, so not on the main thread. */
+    public static boolean save(Uri uri, String password) {
         try (OutputStream stream = ApplicationLoader.applicationContext.getContentResolver().openOutputStream(uri, "wt")) {
-            write(stream);
+            write(stream, password);
             return true;
         } catch (Exception e) {
             FileLog.e(e);
@@ -87,11 +88,11 @@ public final class LuxBackup {
     }
 
     /** @return a new file with the settings, to be sent to a chat, or null */
-    public static File saveToSend() {
+    public static File saveToSend(String password) {
         try {
             final File file = new File(SafeMedia.newFolder(), NAME + ".json");
             try (OutputStream stream = new FileOutputStream(file)) {
-                write(stream);
+                write(stream, password);
             }
             return file;
         } catch (Exception e) {
@@ -100,13 +101,31 @@ public final class LuxBackup {
         }
     }
 
-    private static void write(OutputStream stream) throws Exception {
-        final JSONObject file = new JSONObject();
-        file.put("format", FORMAT);
-        file.put("version", 1);
-        file.put("options", collect(own(), false));
-        file.put("camera", collect(SettingsPreferences.get(), true));
+    private static void write(OutputStream stream, String password) throws Exception {
+        final JSONObject inside = new JSONObject();
+        inside.put("format", FORMAT);
+        inside.put("version", 1);
+        inside.put("options", collect(own(), false));
+        inside.put("camera", collect(SettingsPreferences.get(), true));
+        JSONObject file = inside;
+        if (password != null) {
+            file = new JSONObject();
+            file.put("format", FORMAT);
+            file.put("version", 1);
+            file.put("sealed", LuxSecret.seal(inside.toString().getBytes(StandardCharsets.UTF_8), password));
+        }
         stream.write(file.toString(2).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** @return null for a wrong password and for a damaged file */
+    private static JSONObject unseal(JSONObject file, String password) {
+        final byte[] inside = LuxSecret.open(file.optJSONObject("sealed"), password);
+        try {
+            final JSONObject result = inside == null ? null : new JSONObject(new String(inside, StandardCharsets.UTF_8));
+            return result != null && FORMAT.equals(result.optString("format")) ? result : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** @return null when it is not a file with the settings of LuxGram */
@@ -155,6 +174,15 @@ public final class LuxBackup {
     private static boolean ask(JSONObject file, Activity activity, Theme.ResourcesProvider resources) {
         if (file == null || activity == null) {
             return false;
+        }
+        if (file.optJSONObject("sealed") != null) {
+            final JSONObject[] opened = new JSONObject[1];
+            LuxPassword.ask(activity, resources, t("Password of the file", "Пароль файла"), t("The settings in this file are closed with a password.", "Настройки в этом файле закрыты паролем."),
+                    t("Open", "Открыть"), password -> {
+                        opened[0] = unseal(file, password);
+                        return opened[0] == null ? t("Wrong password, or the file is damaged.", "Неверный пароль, или файл повреждён.") : null;
+                    }, () -> ask(opened[0], activity, resources));
+            return true;
         }
         int on = 0, words = -1;
         final JSONObject options = file.optJSONObject("options");

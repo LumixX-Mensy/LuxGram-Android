@@ -24,6 +24,13 @@ public class AppStartReceiver extends BroadcastReceiver {
                 }
                 ApplicationLoader.startPushService();
             });
+        } else if (intent != null && Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            // LuxGram: a new version is installed. Messages must come before it is opened for the first time.
+            AndroidUtilities.runOnUIThread(() -> {
+                SharedConfig.loadConfig();
+                ApplicationLoader.startPushService();
+                com.radolyn.ayugram.LuxInstall.onReplaced(ApplicationLoader.applicationContext);
+            });
         }
     }
 }

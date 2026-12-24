@@ -136,7 +136,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 import androidx.dynamicanimation.animation.DynamicAnimation;
-import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 import androidx.media3.common.util.UnstableApi;
@@ -253,7 +252,6 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditCoverButton;
 import org.telegram.ui.Components.FilterShaders;
 import org.telegram.ui.Components.FloatSeekBarAccessibilityDelegate;
-import org.telegram.ui.Components.IntSeekBarAccessibilityDelegate;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 import org.telegram.ui.Components.GestureDetector2;
 import org.telegram.ui.Components.GroupedPhotosListView;
@@ -901,6 +899,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private TextView doneButtonFullWidth;
     private ActionBarMenuItem menuItem;
     private ActionBarMenuItem videoItem;
+    private ActionBarMenuItem luxQualityItem; // for photos
+    private ChooseQualityLayout.QualityIcon luxQualityIcon;
+    private LinearLayout luxPhotoQuality, luxSingleQuality;
     private ActionBarMenuSubItem allMediaItem;
     private ActionBarMenuSlider.SpeedSlider speedItem;
     private ActionBarMenuSubItem loopItem;
@@ -969,6 +970,67 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private int touchSlop;
 
     private VideoForwardDrawable videoForwardDrawable;
+    private com.radolyn.ayugram.LuxVideoPanel luxPanel;
+    private boolean luxGear, luxStrip = true;
+
+    /** The gear with the speed and the quality is in the bar under a video while there is one, else at the top. */
+    private void luxShowGear(boolean visible) {
+        luxGear = visible;
+        videoItem.setVisibility(visible ? View.VISIBLE : View.GONE);
+        luxSyncPanel();
+    }
+
+    /** What may be done with this video has its button under it, and then not at the top as well. */
+    private void luxSyncPanel() {
+        if (luxPanel == null) {
+            return;
+        }
+        if ((videoPlayerControlAnimator == null || !videoPlayerControlAnimator.isRunning()) && videoPlayerControlFrameLayout.getVisibility() == View.VISIBLE && luxSending()) {
+            android.util.Log.i("LuxGram", "the bar for watching was over the caption: " + videoPlayerControlVisible + ", gear " + luxGear + ", messages " + imagesArr.size());
+            videoPlayerControlVisible = false;
+            videoPlayerControlFrameLayout.setAlpha(0f);
+            videoPlayerControlFrameLayout.setVisibility(View.GONE);
+        }
+        final boolean on = videoPlayerControlVisible, send = Boolean.TRUE.equals(actionBarItemsVisibility.get(sendItem));
+        luxPanel.show(com.radolyn.ayugram.LuxVideoPanel.SHARE, send);
+        luxPanel.show(com.radolyn.ayugram.LuxVideoPanel.BACK, true);
+        luxPanel.show(com.radolyn.ayugram.LuxVideoPanel.FORWARD, true);
+        luxPanel.show(com.radolyn.ayugram.LuxVideoPanel.WINDOW, menuItem.isSubItemVisible(gallery_menu_pip));
+        luxPanel.show(com.radolyn.ayugram.LuxVideoPanel.SETTINGS, luxGear);
+        luxPanel.show(com.radolyn.ayugram.LuxVideoPanel.DELETE, menuItem.isSubItemVisible(gallery_menu_delete));
+        luxPanel.setWindowEnabled(pipItem.isEnabled());
+        final int top = on ? View.GONE : View.VISIBLE;
+        boolean moved = false;
+        if (send && sendItem.getVisibility() != top) {
+            sendItem.setVisibility(top);
+            moved = true;
+        }
+        if (luxGear && videoItem.getVisibility() != top) {
+            videoItem.setVisibility(top);
+            moved = true;
+        }
+        videoItemIcon.setCallback(on ? luxPanel.gear() : videoItem.getIconView());
+        if (moved) {
+            updateActionBarTitlePadding();
+        }
+        // glass needs no dark strip behind it, a text does
+        final boolean strip = !on || captionTextViewSwitcher != null && captionTextViewSwitcher.getVisibility() == View.VISIBLE
+            || groupedPhotosListView != null && groupedPhotosListView.hasPhotos();
+        if (luxStrip != strip) {
+            luxStrip = strip;
+            bottomLayout.setBackgroundColor(strip ? 0x7f000000 : 0);
+            navigationBar.setBackgroundColor(strip ? 0x7f000000 : 0);
+        }
+    }
+
+    private void luxPlaceLine() {
+        if (videoPlayerSeekbar != null && luxPanel != null) {
+            final int knob = dp(12); // on both sides the line has room for half of a knob
+            videoPlayerSeekbar.setHorizontalPadding((int) luxPanel.lineLeft() - knob);
+            videoPlayerSeekbar.luxPlace(0, luxPanel.barTop());
+            videoPlayerSeekbar.setSize((int) (luxPanel.lineRight() - luxPanel.lineLeft()) + 2 * knob, luxPanel.barHeight());
+        }
+    }
     private SeekSpeedDrawable seekSpeedDrawable;
 
     private AnimatorSet currentListViewAnimation;
@@ -1040,7 +1102,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         @Override
         public void run() {
             if (videoPlayerControlVisible && isPlaying && !ApplicationLoader.mainInterfacePaused) {
-                if (menuItem != null && menuItem.isSubMenuShowing() || videoItem != null && videoItem.isSubMenuShowing()) {
+                if (menuItem != null && menuItem.isSubMenuShowing() || videoItem != null && videoItem.isSubMenuShowing() || luxQualityItem != null && luxQualityItem.isSubMenuShowing()) {
                     return;
                 }
                 if (captionScrollView != null && captionScrollView.getScrollY() != 0) {
@@ -1094,13 +1156,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private long startedPlayTime;
     private boolean keepScreenOnFlagSet;
     private VideoPlayerControlFrameLayout videoPlayerControlFrameLayout;
-    private String lastControlFrameDuration;
     private Animator videoPlayerControlAnimator;
     private boolean videoPlayerControlVisible = true;
     private int[] videoPlayerCurrentTime = new int[2];
     private int[] videoPlayerTotalTime = new int[2];
-    private SimpleTextView videoPlayerTime;
-    private ImageView exitFullscreenButton;
     private VideoPlayerSeekBar videoPlayerSeekbar;
     private View videoPlayerSeekbarView;
     private VideoSeekPreviewImage videoPreviewFrame;
@@ -2152,6 +2211,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private final static int gallery_menu_chromecast = 24;
     private final static int gallery_menu_create_sticker = 25;
     private final static int gallery_menu_live_captions = 126;
+    private final static int gallery_menu_lux_quality = 127;
 
     // Live captions of the video being watched (VideoPlayerCaptions): their item in the player's menu, as in calls
     private org.telegram.ui.Components.VideoPlayerCaptions playerCaptions;
@@ -2185,7 +2245,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     // each as far as it is shown now (its alpha as the controls fade in and out): the captions move with them
                     float bottom = containerView.getHeight() - insets.bottom - dp(8);
                     if (videoPlayerControlFrameLayout != null && videoPlayerControlFrameLayout.getVisibility() == View.VISIBLE) {
-                        bottom = AndroidUtilities.lerp(bottom, Math.min(bottom, videoPlayerControlFrameLayout.getY()), Utilities.clamp(videoPlayerControlFrameLayout.getAlpha(), 1f, 0f));
+                        bottom = AndroidUtilities.lerp(bottom, Math.min(bottom, videoPlayerControlFrameLayout.getY()), Utilities.clamp(videoPlayerControlFrameLayout.getAlpha() * videoPlayerControlFrameLayout.getProgress(), 1f, 0f));
                     }
                     if (captionScrollView != null && captionContainer != null && captionScrollView.getVisibility() == View.VISIBLE && captionTextViewSwitcher != null && captionTextViewSwitcher.getVisibility() == View.VISIBLE) {
                         final float captionTop = captionScrollView.getY() + captionContainer.getTop() - captionScrollView.getScrollY() + captionTextViewSwitcher.getTranslationY();
@@ -3165,7 +3225,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 ignoreLayout = false;
             }
 
-            final int bottomLayoutHeight = bottomLayout.getVisibility() != GONE ? dp(48) : 0;
+            int luxHeight = dp(48);
+            if (videoPlayerControlFrameLayout != null && videoPlayerControlFrameLayout.getVisibility() != GONE) {
+                luxHeight = com.radolyn.ayugram.LuxVideoPanel.height(widthSize > heightSize);
+                videoPlayerControlFrameLayout.getLayoutParams().height = luxHeight;
+                ((MarginLayoutParams) videoPreviewFrame.getLayoutParams()).bottomMargin = luxHeight + dp(6);
+            }
+            bottomLayout.getLayoutParams().height = luxHeight;
+            final int bottomLayoutHeight = bottomLayout.getVisibility() != GONE ? luxHeight : 0;
 
             final int groupedPhotosHeight;
             if (groupedPhotosListView != null && groupedPhotosListView.getVisibility() != GONE) {
@@ -3590,23 +3657,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         private int parentWidth;
         private int parentHeight;
 
-        private int lastTimeWidth;
-        private FloatValueHolder timeValue = new FloatValueHolder(0);
-        private SpringAnimation timeSpring = new SpringAnimation(timeValue)
-                .setSpring(new SpringForce(0)
-                        .setStiffness(750f)
-                        .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY))
-                .addUpdateListener((animation, value, velocity) -> {
-                    int extraWidth;
-                    if (parentWidth > parentHeight) {
-                        extraWidth = dp(48);
-                    } else {
-                        extraWidth = 0;
-                    }
-
-                    videoPlayerSeekbar.setSize((int) (getMeasuredWidth() - dp(2 + 14) - value - extraWidth), getMeasuredHeight());
-                });
-
         public VideoPlayerControlFrameLayout(@NonNull Context context) {
             super(context);
             setWillNotDraw(false);
@@ -3617,20 +3667,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (progress < 1f) {
                 return false;
             }
-            if (videoPlayerSeekbar.onTouch(event.getAction(), event.getX() - dp(2), event.getY())) {
+            if (videoPlayerSeekbar.onTouch(event.getAction(), event.getX() - videoPlayerSeekbar.getHorizontalPadding(), event.getY() - luxPanel.barTop())) {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 videoPlayerSeekbarView.invalidate();
                 return true;
             }
             return true;
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            super.onDetachedFromWindow();
-
-            timeValue.setValue(0);
-            lastTimeWidth = 0;
         }
 
         @Override
@@ -3643,54 +3685,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int extraWidth;
             ignoreLayout = true;
-            LayoutParams layoutParams = (LayoutParams) videoPlayerTime.getLayoutParams();
-            if (parentWidth > parentHeight) {
-                if (exitFullscreenButton.getVisibility() != VISIBLE) {
-                    exitFullscreenButton.setVisibility(VISIBLE);
-                }
-                extraWidth = dp(48);
-                layoutParams.rightMargin = dp(47);
-            } else {
-                if (exitFullscreenButton.getVisibility() != INVISIBLE) {
-                    exitFullscreenButton.setVisibility(INVISIBLE);
-                }
-                extraWidth = 0;
-                layoutParams.rightMargin = dp(12);
-            }
+            luxPanel.setWide(parentWidth > parentHeight);
             ignoreLayout = false;
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            long duration;
-            if (videoPlayer != null) {
-                duration = videoPlayer.getDuration();
-                if (duration == C.TIME_UNSET) {
-                    duration = 0;
-                }
-            } else if (photoViewerWebView != null && photoViewerWebView.isControllable()) {
-                duration = photoViewerWebView.getVideoDuration();
-            } else {
-                duration = 0;
-            }
-            duration /= 1000;
-
-            String durationStr;
-            if (duration / 60 > 60) {
-                durationStr = String.format(Locale.ROOT, "%02d:%02d:%02d", (duration / 60) / 60, (duration / 60) % 60, duration % 60);
-            } else {
-                durationStr = String.format(Locale.ROOT, "%02d:%02d", duration / 60, duration % 60);
-            }
-
-            int size = (int) Math.ceil(videoPlayerTime.getPaint().measureText(String.format(Locale.ROOT, "%1$s / %1$s", durationStr)));
-            timeSpring.cancel();
-            if (lastTimeWidth != 0 && timeValue.getValue() != size) {
-                timeSpring.getSpring().setFinalPosition(size);
-                timeSpring.start();
-            } else {
-                videoPlayerSeekbar.setSize(getMeasuredWidth() - dp(2 + 14) - size - extraWidth, getMeasuredHeight());
-                timeValue.setValue(size);
-            }
-            lastTimeWidth = size;
         }
 
         @Override
@@ -3718,13 +3716,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         private void onProgressChanged(float progress) {
-            videoPlayerTime.setAlpha(progress);
-            exitFullscreenButton.setAlpha(progress);
+            luxPanel.setAlpha(progress);
             if (seekBarTransitionEnabled) {
-                videoPlayerTime.setPivotX(videoPlayerTime.getWidth());
-                videoPlayerTime.setPivotY(videoPlayerTime.getHeight());
-                videoPlayerTime.setScaleX(1f - 0.1f * (1f - progress));
-                videoPlayerTime.setScaleY(1f - 0.1f * (1f - progress));
                 videoPlayerSeekbar.setTransitionProgress(1f - progress);
             } else {
                 if (translationYAnimationEnabled) {
@@ -3745,8 +3738,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     setTranslationY(0);
                     videoPlayerSeekbarView.setAlpha(1f);
                 } else {
-                    videoPlayerTime.setScaleX(1f);
-                    videoPlayerTime.setScaleY(1f);
                     videoPlayerSeekbar.setTransitionProgress(0f);
                 }
                 onProgressChanged(progress);
@@ -4699,7 +4690,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                 }
                 if (f == null) {
-                    f = FileLoader.getInstance(currentAccount).getPathToMessage(currentMessageObject.messageOwner);
+                    f = com.radolyn.ayugram.LuxQuality.best(currentAccount, currentMessageObject);
                 }
             } else if (currentFileLocationVideo != null) {
                 f = FileLoader.getInstance(currentAccount).getPathToAttach(getFileLocation(currentFileLocationVideo), getFileLocationExt(currentFileLocationVideo), avatarsDialogId != 0 || isEvent);
@@ -5012,7 +5003,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                     f = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), f.getName());
                                 }
                             } else {
-                                f = FileLoader.getInstance(currentAccount).getPathToMessage(currentMessageObject.messageOwner);
+                                f = com.radolyn.ayugram.LuxQuality.best(currentAccount, currentMessageObject);
                             }
                             isVideo = currentMessageObject.isVideo();
                         } else if (currentFileLocationVideo != null) {
@@ -5875,6 +5866,17 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         sendItem = menu.addItem(gallery_menu_send, R.drawable.msg_header_share);
         sendItem.setContentDescription(getString(R.string.Forward));
 
+        luxQualityItem = menu.addItem(gallery_menu_lux_quality, luxQualityIcon = new ChooseQualityLayout.QualityIcon(activityContext, R.drawable.video_settings, new DarkThemeResourceProvider()));
+        luxQualityIcon.setCallback(luxQualityItem.getIconView());
+        luxQualityItem.setContentDescription(getString(R.string.Quality));
+        luxQualityItem.getPopupLayout().setFitItems(true);
+        luxQualityItem.setMenuXOffset(dp(3));
+        luxPhotoQuality = new LinearLayout(activityContext);
+        luxPhotoQuality.setOrientation(LinearLayout.VERTICAL);
+        luxQualityItem.getPopupLayout().addView(luxPhotoQuality);
+        luxQualityItem.redrawPopup(0xf9222222);
+        luxQualityItem.setVisibility(View.GONE);
+
         videoItem = menu.addItem(gallery_menu_quality, videoItemIcon = new ChooseQualityLayout.QualityIcon(activityContext, R.drawable.video_settings, new DarkThemeResourceProvider()));
         videoItemIcon.setCallback(videoItem.getIconView());
         videoItem.getPopupLayout().setSwipeBackForegroundColor(0xff222222);
@@ -5900,6 +5902,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoQualityLayout = new LinearLayout(activityContext);
         videoQualityLayout.setOrientation(LinearLayout.VERTICAL);
         videoItem.getPopupLayout().addView(videoQualityLayout);
+        luxSingleQuality = new LinearLayout(activityContext);
+        luxSingleQuality.setOrientation(LinearLayout.VERTICAL);
+        videoItem.getPopupLayout().addView(luxSingleQuality);
+        videoItem.getPopupLayout().addView(new com.radolyn.ayugram.LuxSeekRow(activityContext, () -> {
+            if (luxPanel != null) {
+                luxPanel.stepChanged();
+            }
+        }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         loopItem = videoItem.addSubItem(gallery_menu_loop, R.drawable.menu_video_loop, LocaleController.getString(R.string.VideoPlayerLoop));
         loopItem.setSelectorColor(0x0fffffff);
         castItemButton = new CastMediaRouteButton(activityContext) {
@@ -6259,36 +6269,29 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         progressView.setVisibility(View.INVISIBLE);
         containerView.addView(progressView, LayoutHelper.createFrame(54, 54, Gravity.CENTER));
 
-        qualityPicker = new PickerBottomLayoutViewer(parentActivity);
-        qualityPicker.setBackgroundColor(0x7f000000);
-        qualityPicker.updateSelectedCount(0, false);
-        qualityPicker.setTranslationY(dp(120));
-        qualityPicker.doneButton.setText(getString("Done", R.string.Done).toUpperCase());
-        ThemeBind.textColor(qualityPicker.doneButton, Theme.key_chat_editMediaButton, resourcesProvider);
-        containerView.addView(qualityPicker, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT));
-        originalQualityButton = new TextView(parentActivity);
-        originalQualityButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        originalQualityButton.setTextColor(0xffffffff);
-        originalQualityButton.setGravity(Gravity.CENTER);
-        originalQualityButton.setTypeface(AndroidUtilities.bold());
-        originalQualityButton.setText(com.radolyn.ayugram.AyuStrings.get(com.radolyn.ayugram.AyuStrings.ORIGINAL_VIDEO));
-        originalQualityButton.setPadding(dp(16), 0, dp(16), 0);
-        originalQualityButton.setBackground(Theme.createSelectorDrawable(Theme.ACTION_BAR_PICKER_SELECTOR_COLOR, 0));
-        qualityPicker.addView(originalQualityButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
-        originalQualityButton.setOnClickListener(view -> {
-            selectedCompression = previousCompression;
-            setOriginalQuality(true);
-            Object object = imagesArrLocals.get(currentIndex);
-            if (object instanceof MediaController.MediaEditState) {
-                ((MediaController.MediaEditState) object).editedInfo = getCurrentVideoEditedInfo();
+        // LuxGram: "Cancel" and "Done" stand on the same glass as the slider, see LuxQualityPicker
+        final int luxQualityWidth = dp(com.radolyn.ayugram.LuxQualityPicker.WIDTH), luxQualitySide = com.radolyn.ayugram.LuxQualityPicker.SIDE;
+        qualityPicker = new PickerBottomLayoutViewer(parentActivity) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(widthMeasureSpec), luxQualityWidth) - 2 * dp(luxQualitySide + 4), MeasureSpec.EXACTLY), heightMeasureSpec);
             }
-            showQualityView(false);
-            requestVideoPreview(2);
-        });
+        };
+        qualityPicker.setBackground(null);
+        qualityPicker.updateSelectedCount(0, false);
+        qualityPicker.setTranslationY(dp(LUX_QUALITY_AWAY));
+        qualityPicker.cancelButton.setText(getString(R.string.Cancel));
+        qualityPicker.doneButton.setText(getString("Done", R.string.Done));
+        for (TextView button : new TextView[]{qualityPicker.cancelButton, qualityPicker.doneButton}) {
+            button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            button.setBackground(Theme.createRadSelectorDrawable(0x1fffffff, 24, 24));
+        }
+        ThemeBind.textColor(qualityPicker.doneButton, Theme.key_chat_editMediaButton, resourcesProvider);
+        containerView.addView(qualityPicker, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, com.radolyn.ayugram.LuxQualityPicker.ROW, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, luxQualitySide));
         qualityPicker.cancelButton.setOnClickListener(view -> {
             selectedCompression = previousCompression;
-            if (originalBeforeQualityView) {
-                setOriginalQuality(true);
+            if (isOriginalQuality() != originalBeforeQualityView) {
+                setOriginalQuality(originalBeforeQualityView);
             }
             didChangedCompressionLevel(false);
             showQualityView(false);
@@ -6318,11 +6321,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         seekSpeedDrawable = new SeekSpeedDrawable(containerView::invalidate, false, false);
 
-        qualityChooseView = new QualityChooseView(parentActivity);
-        qualityChooseView.setTranslationY(dp(120));
+        qualityChooseView = createLuxQuality(luxQualityWidth);
+        qualityChooseView.setTranslationY(dp(LUX_QUALITY_AWAY));
         qualityChooseView.setVisibility(View.INVISIBLE);
-        qualityChooseView.setBackgroundColor(0x7f000000);
-        containerView.addView(qualityChooseView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 70, Gravity.LEFT | Gravity.BOTTOM, 0, 0, 0, 48));
+        containerView.addView(qualityChooseView, containerView.indexOfChild(qualityPicker), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, com.radolyn.ayugram.LuxQualityPicker.HEIGHT, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
 
         Paint pickerBackgroundPaint = new Paint();
         pickerBackgroundPaint.setColor(0x7f000000);
@@ -7809,10 +7811,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 return;
             }
             originalBeforeQualityView = isOriginalQuality();
-            if (originalBeforeQualityView) {
-                setOriginalQuality(false);
-            }
-            originalQualityButton.setVisibility(isOriginalQualityAvailable() ? View.VISIBLE : View.GONE);
+            fillLuxQuality();
             showQualityView(true);
             requestVideoPreview(1);
         });
@@ -8684,7 +8683,28 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private int lastQualityIndexSelected;
+    /** The button of a photo: which quality is shown and what else there is. */
+    private void luxUpdatePhotoQuality() {
+        final boolean has = !imagesArr.isEmpty() && com.radolyn.ayugram.LuxQuality.has(currentMessageObject);
+        luxQualityItem.setVisibility(has ? View.VISIBLE : View.GONE);
+        if (has) {
+            luxQualityIcon.bottomText.setText(com.radolyn.ayugram.LuxQuality.label(currentMessageObject), false);
+            com.radolyn.ayugram.LuxQuality.fill(luxPhotoQuality, currentMessageObject, () -> {
+                luxQualityItem.toggleSubMenu();
+                currentFileNames[0] = getFileName(currentIndex);
+                currentFileNames[1] = getFileName(currentIndex + 1);
+                currentFileNames[2] = getFileName(currentIndex - 1);
+                setImages();
+                for (int a = 0; a < 3; a++) {
+                    checkProgress(a, false, true);
+                }
+                AndroidUtilities.runOnUIThread(this::luxUpdatePhotoQuality, 250); // when the menu is gone
+            });
+        }
+    }
+
     private void updateQualityItems() {
+        luxUpdatePhotoQuality();
         if (playerCaptionsQualityUri == null && currentPlayingVideoFile == null && currentPlayingVideoQualityFiles != null) {
             updatePlayerCaptionsVideo(); // which quality is played is known now: the captions hear that one
         }
@@ -8693,11 +8713,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             chooseSpeedLayout.setVisibility(View.VISIBLE);
 //            videoItem.setVisibility(View.GONE);
             galleryButton.setRightIcon(0);
-            videoItemIcon.bottomText.setText("", true);
+            final MessageObject luxSingle = currentMessageObject != null && currentMessageObject.isVideo() && !currentMessageObject.isLivePhoto() && !currentMessageObject.hasVideoQualities() ? currentMessageObject : null;
+            com.radolyn.ayugram.LuxQuality.fillSingle(luxSingleQuality, luxSingle);
+            videoItemIcon.bottomText.setText(com.radolyn.ayugram.LuxQuality.labelSingle(luxSingle), true);
             lastQualityIndexSelected = -1;
             return;
         }
         galleryButton.setRightIcon(R.drawable.msg_arrowright);
+        com.radolyn.ayugram.LuxQuality.fillSingle(luxSingleQuality, null);
 //        videoItem.setVisibility(View.VISIBLE);
         chooseSpeedLayout.setVisibility(View.GONE);
         videoQualityLayout.setVisibility(View.VISIBLE);
@@ -9650,9 +9673,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void updateVideoSeekPreviewPosition() {
-        int x = videoPlayerSeekbar.getThumbX() + dp(2) - videoPreviewFrame.getMeasuredWidth() / 2;
+        int x = videoPlayerSeekbar.getThumbX() + videoPlayerSeekbar.getHorizontalPadding() - videoPreviewFrame.getMeasuredWidth() / 2;
         int min = dp(10);
-        int max = videoPlayerControlFrameLayout.getMeasuredWidth() - dp(10) - videoPreviewFrame.getMeasuredWidth() / 2;
+        int max = Math.max(min, videoPlayerControlFrameLayout.getMeasuredWidth() - dp(10) - videoPreviewFrame.getMeasuredWidth());
         if (x < min) {
             videoPreviewFrame.setPivotX(Utilities.clamp(videoPreviewFrame.getMeasuredWidth() / 2f - (min - x), videoPreviewFrame.getMeasuredWidth(), 0));
             x = min;
@@ -9698,6 +9721,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private void createVideoControlsInterface() {
         videoPlayerControlFrameLayout = new VideoPlayerControlFrameLayout(containerView.getContext());
         containerView.addView(videoPlayerControlFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT));
+        // LuxGram: the viewer is made again for a new window while the app is still in memory. A hidden bar stays hidden then,
+        // else it lies over the caption when a photo is sent.
+        if (videoPlayerControlAnimator != null) {
+            videoPlayerControlAnimator.cancel();
+            videoPlayerControlAnimator = null;
+        }
+        videoPlayerControlFrameLayout.setVisibility(videoPlayerControlVisible ? View.VISIBLE : View.GONE);
+        videoPlayerControlFrameLayout.setAlpha(videoPlayerControlVisible ? 1f : 0f);
 
         final VideoPlayerSeekBar.SeekBarDelegate seekBarDelegate = new VideoPlayerSeekBar.SeekBarDelegate() {
             @Override
@@ -9749,6 +9780,77 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 return LocaleController.formatString("AccDescrPlayerDuration", R.string.AccDescrPlayerDuration, time, totalTime);
             }
         };
+        luxPanel = new com.radolyn.ayugram.LuxVideoPanel(containerView.getContext(), new com.radolyn.ayugram.LuxVideoPanel.Host() {
+            @Override
+            public void pressed(int button, View view) {
+                switch (button) {
+                    case com.radolyn.ayugram.LuxVideoPanel.SHARE:
+                        actionBar.getActionBarMenuOnItemClick().onItemClick(gallery_menu_send);
+                        break;
+                    case com.radolyn.ayugram.LuxVideoPanel.WINDOW:
+                        actionBar.getActionBarMenuOnItemClick().onItemClick(gallery_menu_pip);
+                        break;
+                    case com.radolyn.ayugram.LuxVideoPanel.SETTINGS:
+                        videoItem.luxToggleAbove(view);
+                        break;
+                    case com.radolyn.ayugram.LuxVideoPanel.DELETE:
+                        actionBar.getActionBarMenuOnItemClick().onItemClick(gallery_menu_delete);
+                        break;
+                    case com.radolyn.ayugram.LuxVideoPanel.NARROW:
+                        luxExitFullscreen();
+                        break;
+                }
+            }
+
+            @Override
+            public boolean seek(boolean forward) {
+                final long total = getVideoDuration(), from = getCurrentVideoPosition();
+                if (total <= 0 || from == C.TIME_UNSET) {
+                    return false;
+                }
+                final long to = Math.max(0, Math.min(total, from + (forward ? 1 : -1) * com.radolyn.ayugram.LuxChoice.seekMs()));
+                if (Math.abs(to - from) < 100) {
+                    return false;
+                }
+                seekVideoOrWebTo(to);
+                videoPlayerSeekbar.setProgress(to / (float) total, true);
+                videoPlayerSeekbarView.invalidate();
+                return true;
+            }
+
+            @Override
+            public void used() {
+                scheduleActionBarHide();
+            }
+
+            @Override
+            public View video(RectF place) {
+                final View view = videoPlayer == null ? null : usedSurfaceView ? videoSurfaceView : videoTextureView;
+                if (view == null || view.getWidth() == 0 || view.getHeight() == 0) {
+                    return null;
+                }
+                final int[] at = new int[2];
+                view.getLocationInWindow(at);
+                place.set(at[0], at[1], at[0] + view.getWidth() * view.getScaleX(), at[1] + view.getHeight() * view.getScaleY());
+                if (scale != 1) { // the picture is enlarged while it is drawn
+                    final float x = containerView.getWidth() / 2f, y = containerView.getHeight() / 2f;
+                    place.set(x + (place.left - x) * scale + translationX, y + (place.top - y) * scale + translationY, x + (place.right - x) * scale + translationX, y + (place.bottom - y) * scale + translationY);
+                }
+                return view;
+            }
+
+            @Override
+            public boolean playing() {
+                return isPlaying;
+            }
+
+            @Override
+            public void moved() {
+                luxPlaceLine();
+            }
+        });
+        luxPanel.setGear(videoItemIcon);
+        videoPlayerControlFrameLayout.addView(luxPanel, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         videoPlayerSeekbarView = new View(containerView.getContext()) {
             @Override
             protected void onDraw(Canvas canvas) {
@@ -9760,8 +9862,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoPlayerControlFrameLayout.addView(videoPlayerSeekbarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         videoPlayerSeekbar = new VideoPlayerSeekBar(videoPlayerSeekbarView);
-        videoPlayerSeekbar.setHorizontalPadding(dp(2));
-        videoPlayerSeekbar.setColors(0x33ffffff, 0x33ffffff, Color.WHITE, Color.WHITE, Color.WHITE, 0x59ffffff);
+        videoPlayerSeekbar.setColors(0x40ffffff, 0x33ffffff, Color.WHITE, Color.WHITE, Color.WHITE, 0x59ffffff);
         videoPlayerSeekbar.setDelegate(seekBarDelegate);
 
         videoPreviewFrame = new VideoSeekPreviewImage(containerView.getContext(), () -> {
@@ -9786,31 +9887,18 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoPreviewFrame.setAlpha(0.0f);
         containerView.addView(videoPreviewFrame, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 48 + 10));
 
-        videoPlayerTime = new SimpleTextView(containerView.getContext());
-        videoPlayerTime.setTextColor(0xffffffff);
-        videoPlayerTime.setGravity(Gravity.RIGHT | Gravity.TOP);
-        videoPlayerTime.setTextSize(14);
-        videoPlayerTime.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        videoPlayerControlFrameLayout.addView(videoPlayerTime, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 15, 12, 0));
+    }
 
-        exitFullscreenButton = new ImageView(containerView.getContext());
-        exitFullscreenButton.setImageResource(R.drawable.msg_minvideo);
-        exitFullscreenButton.setContentDescription(getString("AccExitFullscreen", R.string.AccExitFullscreen));
-        exitFullscreenButton.setScaleType(ImageView.ScaleType.CENTER);
-        exitFullscreenButton.setBackground(Theme.createSelectorDrawable(Theme.ACTION_BAR_WHITE_SELECTOR_COLOR));
-        exitFullscreenButton.setVisibility(View.INVISIBLE);
-        videoPlayerControlFrameLayout.addView(exitFullscreenButton, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.RIGHT));
-        exitFullscreenButton.setOnClickListener(v -> {
-            if (parentActivity == null) {
-                return;
-            }
-            wasRotated = false;
-            fullscreenedByButton = 2;
-            if (prevOrientation == -10) {
-                prevOrientation = parentActivity.getRequestedOrientation();
-            }
-            parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        });
+    private void luxExitFullscreen() {
+        if (parentActivity == null) {
+            return;
+        }
+        wasRotated = false;
+        fullscreenedByButton = 2;
+        if (prevOrientation == -10) {
+            prevOrientation = parentActivity.getRequestedOrientation();
+        }
+        parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
     private int[] fixVideoWidthHeight(int w, int h) {
@@ -10121,22 +10209,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             videoPlayerTotalTime[0] = (int) (total / 60);
             videoPlayerTotalTime[1] = (int) (total % 60);
         }
-        String current, total;
-        if (videoPlayerCurrentTime[0] >= 60) {
-            current = format(videoPlayerCurrentTime[0] / 60, videoPlayerCurrentTime[0] % 60, videoPlayerCurrentTime[1]);
-        } else {
-            current = format(videoPlayerCurrentTime[0], videoPlayerCurrentTime[1]);
-        }
-        if (videoPlayerTotalTime[0] >= 60) {
-            total = format(videoPlayerTotalTime[0] / 60, videoPlayerTotalTime[0] % 60, videoPlayerTotalTime[1]);
-        } else {
-            total = format(videoPlayerTotalTime[0], videoPlayerTotalTime[1]);
-        }
-
-        videoPlayerTime.setText(current + " / " + total);
-        if (!Objects.equals(lastControlFrameDuration, total)) {
-            lastControlFrameDuration = total;
-            videoPlayerControlFrameLayout.requestLayout();
+        if (luxPanel.setTime(videoPlayerCurrentTime[0] * 60 + videoPlayerCurrentTime[1], videoPlayerTotalTime[0] * 60 + videoPlayerTotalTime[1])) {
+            luxSyncPanel(); // every second, if something was missed
         }
     }
 
@@ -10401,7 +10475,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (!isPlaying) {
                 isPlaying = true;
                 photoProgressViews[0].setBackgroundState(isCurrentVideo ? PROGRESS_NONE : PROGRESS_PAUSE, false, true);
-                photoProgressViews[0].setIndexedAlpha(1, !isCurrentVideo && (!isAccessibilityEnabled() || playerWasPlaying) && ((playerAutoStarted && !playerWasPlaying) || !isActionBarVisible) ? 0f : 1f, false);
+                photoProgressViews[0].setIndexedAlpha(1, !isCurrentVideo && (!isAccessibilityEnabled() || playerWasPlaying) && ((playerAutoStarted && !playerWasPlaying && getVideoDuration() < com.radolyn.ayugram.LuxVideoPanel.SHORTEST) || !isActionBarVisible) ? 0f : 1f, false);
                 playerWasPlaying = true;
                 AndroidUtilities.runOnUIThread(updateProgressRunnable);
             }
@@ -11129,7 +11203,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         photoProgressViews[0].resetAlphas();
     }
 
-    private void setVideoPlayerControlVisible(boolean visible, boolean animated) {
+    /** What is about to be sent has its own strip and its own buttons, the bar for watching would lie over the caption. */
+    private boolean luxSending() {
+        return !imagesArrLocals.isEmpty() && sendPhotoType != SELECT_TYPE_NO_SELECT;
+    }
+
+    private void setVideoPlayerControlVisible(boolean wanted, boolean animated) {
+        final boolean visible = wanted && !luxSending();
         if (videoPlayerControlVisible != visible) {
 
             if (visible) {
@@ -11175,6 +11255,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     menuItem.hideSubItem(gallery_menu_share);
                 }
             }
+            luxSyncPanel();
         }
     }
 
@@ -13750,7 +13831,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (index >= imagesArr.size()) {
                     return null;
                 }
-                return FileLoader.getMessageFileName(imagesArr.get(index).messageOwner);
+                final TLRPC.PhotoSize luxShown = com.radolyn.ayugram.LuxQuality.shown(imagesArr.get(index));
+                return luxShown != null ? FileLoader.getAttachFileName(luxShown) : FileLoader.getMessageFileName(imagesArr.get(index).messageOwner);
             }
         } else if (!imagesArrLocals.isEmpty()) {
             if (index >= imagesArrLocals.size()) {
@@ -13844,7 +13926,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     return ImageLocation.getForDocument(message.getDocument());
                 } else {
                     TLRPC.FileLocation location;
-                    TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize(true), false, null, true);
+                    TLRPC.PhotoSize sizeFull = com.radolyn.ayugram.LuxQuality.shown(message);
+                    if (sizeFull == null) sizeFull = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize(true), false, null, true);
                     if (sizeFull != null) {
                         if (size != null) {
                             size[0] = sizeFull.size;
@@ -13950,7 +14033,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             } else if (MessageObject.getMedia(message.messageOwner) instanceof TLRPC.TL_messageMediaPhoto && MessageObject.getMedia(message.messageOwner).photo != null || MessageObject.getMedia(message.messageOwner) instanceof TLRPC.TL_messageMediaWebPage && MessageObject.getMedia(message.messageOwner).webpage != null) {
                 TLRPC.FileLocation location;
-                TLRPC.PhotoSize sizeFull = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize(true), false, null, true);
+                TLRPC.PhotoSize sizeFull = com.radolyn.ayugram.LuxQuality.shown(message);
+                if (sizeFull == null) sizeFull = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize(true), false, null, true);
                 if (sizeFull != null) {
                     if (size != null) {
                         size[0] = sizeFull.size;
@@ -14047,6 +14131,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 itemView.setAlpha(alpha);
                 updateActionBarTitlePadding();
             }
+            luxSyncPanel();
         }
     }
 
@@ -14176,7 +14261,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         menuItem.hideSubItem(gallery_menu_cancel_loading);
         speedItem.setVisibility(View.GONE);
         speedGap.setVisibility(View.GONE);
-        videoItem.setVisibility(View.GONE);
+        luxQualityItem.setVisibility(View.GONE);
+        luxShowGear(false);
         actionBar.setTranslationY(0);
         dialogPhotos = null;
 
@@ -14816,7 +14902,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     menuItem.checkHideMenuItem();
                 } else {
                     speedItem.setVisibility(View.GONE);
-                    videoItem.setVisibility(View.GONE);
+                    luxShowGear(false);
                     speedGap.setVisibility(View.GONE);
                     menuItem.hideSubItem(gallery_menu_openin);
                     menuItem.checkHideMenuItem();
@@ -15889,13 +15975,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             if (isVideo && !isLivePhoto || isEmbedVideo) {
                 speedItem.setVisibility(View.VISIBLE);
-                videoItem.setVisibility(View.VISIBLE);
+                luxShowGear(true);
                 menuItem.showSubItem(gallery_menu_speed);
                 menuItem.setSubItemShown(gallery_menu_create_sticker, false);
                 speedGap.setVisibility(menuItem.getVisibleSubItemsCount() > 1 ? View.VISIBLE : View.GONE);
             } else {
                 speedItem.setVisibility(View.GONE);
-                videoItem.setVisibility(View.GONE);
+                luxShowGear(false);
                 speedGap.setVisibility(View.GONE);
                 menuItem.setSubItemShown(gallery_menu_create_sticker, !noforwards && currentMessageObject != null && currentMessageObject.isPhoto() && !currentMessageObject.isLivePhoto());
                 menuItem.checkHideMenuItem();
@@ -16594,8 +16680,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     TLObject fileLocation = getFileLocation(index, null);
                     f2Resolver = () -> FileLoader.getInstance(currentAccount).getPathToAttach(fileLocation, true);
                 } else {
-                    TLRPC.Message finalMessage = messageObject.messageOwner;
-                    f2Resolver = () -> FileLoader.getInstance(currentAccount).getPathToMessage(finalMessage);
+                    final MessageObject finalMessage = messageObject;
+                    f2Resolver = () -> com.radolyn.ayugram.LuxQuality.file(currentAccount, finalMessage);
                 }
                 if (messageObject.isVideo()) {
                     canStream = SharedConfig.streamMedia && messageObject.canStreamVideo() && !DialogObject.isEncryptedDialog(messageObject.getDialogId()) || messageObject.hasVideoQualities();
@@ -19007,6 +19093,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return isVisible && placeProvider != null;
     }
 
+    /** LuxGram: a viewer whose window is gone can't be open, else it would refuse every photo from then on. */
+    public void forgetClosed() {
+        if (isVisible && !attachedToWindow && (windowView == null || windowView.getParent() == null)) {
+            android.util.Log.i("LuxGram", "photo tap: the viewer was gone but still marked as open");
+            isVisible = false;
+            isVisibleOrAnimating = false;
+        }
+    }
+
+    /** For the log only. */
+    public String whyClosed() {
+        return "marked as open " + isVisible + ", in a window " + attachedToWindow + ", screen " + (parentActivity != null);
+    }
+
     private int getVideoFitHeight() {
         int height = getContainerViewHeight();
         if (containerView != null) {
@@ -21217,7 +21317,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     // video edit start
-    private QualityChooseView qualityChooseView;
+    private com.radolyn.ayugram.LuxQualityPicker qualityChooseView;
     private PickerBottomLayoutViewer qualityPicker;
     private RadialProgressView progressView;
     private FrameLayout videoTimelineViewContainer;
@@ -21265,147 +21365,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private boolean requestingPreview;
 
     private String currentSubtitle;
-
-    private class QualityChooseView extends View {
-
-        private Paint paint;
-        private TextPaint textPaint;
-
-        private int circleSize;
-        private int gapSize;
-        private int sideSide;
-        private int lineSize;
-
-        private String lowQualityDescription;
-        private String hightQualityDescription;
-
-        private int startMovingQuality;
-
-        public QualityChooseView(Context context) {
-            super(context);
-
-            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            textPaint.setTextSize(dp(14));
-            textPaint.setColor(0xffcdcdcd);
-
-            lowQualityDescription = getString("AccDescrVideoCompressLow", R.string.AccDescrVideoCompressLow);
-            hightQualityDescription = getString("AccDescrVideoCompressHigh", R.string.AccDescrVideoCompressHigh);
-
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-            setFocusable(true);
-            setAccessibilityDelegate(new IntSeekBarAccessibilityDelegate() {
-                @Override
-                protected int getProgress() {
-                    return selectedCompression;
-                }
-
-                @Override
-                protected void setProgress(int progress) {
-                    if (compressionsCount <= 0) {
-                        return;
-                    }
-                    int clamped = Math.max(0, Math.min(compressionsCount - 1, progress));
-                    if (clamped == selectedCompression) {
-                        return;
-                    }
-                    startMovingQuality = selectedCompression;
-                    selectedCompression = clamped;
-                    didChangedCompressionLevel(false);
-                    invalidate();
-                    if (selectedCompression != startMovingQuality) {
-                        requestVideoPreview(1);
-                    }
-                }
-
-                @Override
-                protected int getMaxValue() {
-                    return Math.max(0, compressionsCount - 1);
-                }
-
-                @Override
-                protected CharSequence getContentDescription(View host) {
-                    final StringBuilder sb = new StringBuilder();
-                    sb.append(getString("AccDescrVideoQuality", R.string.AccDescrVideoQuality));
-                    if (compressionsCount > 0) {
-                        sb.append(", ").append(selectedCompression + 1).append(" / ").append(compressionsCount);
-                    }
-                    sb.append(", ").append(lowQualityDescription).append(" – ").append(hightQualityDescription);
-                    return sb.toString();
-                }
-            });
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            float x = event.getX();
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                startMovingQuality = selectedCompression;
-                getParent().requestDisallowInterceptTouchEvent(true);
-            }
-            if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {
-
-                for (int a = 0; a < compressionsCount; a++) {
-                    int cx = sideSide + (lineSize + gapSize * 2 + circleSize) * a + circleSize / 2;
-                    int diff = lineSize / 2 + circleSize / 2 + gapSize;
-                    if (x > cx - diff && x < cx + diff) {
-                        if (selectedCompression != a) {
-                            selectedCompression = a;
-                            didChangedCompressionLevel(false);
-                            invalidate();
-                        }
-                        break;
-                    }
-                }
-
-            } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                if (selectedCompression != startMovingQuality) {
-                    requestVideoPreview(1);
-                }
-                moving = false;
-            }
-            return true;
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            circleSize = dp(8);
-            gapSize = dp(2);
-            sideSide = dp(18);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            if (compressionsCount != 1) {
-                lineSize = (getMeasuredWidth() - circleSize * compressionsCount - gapSize * (compressionsCount * 2 - 2) - sideSide * 2) / (compressionsCount - 1);
-            } else {
-                lineSize = (getMeasuredWidth() - circleSize * compressionsCount - gapSize * 2 - sideSide * 2);
-            }
-            int cy = getMeasuredHeight() / 2 + dp(6);
-            for (int a = 0; a < compressionsCount; a++) {
-                int cx = sideSide + (lineSize + gapSize * 2 + circleSize) * a + circleSize / 2;
-                if (a <= selectedCompression) {
-                    paint.setColor(0xff53aeef);
-                } else {
-                    paint.setColor(0x66ffffff);
-                }
-
-                canvas.drawCircle(cx, cy, a == selectedCompression ? dp(6) : circleSize / 2, paint);
-
-                if (a != 0) {
-                    int x = cx - circleSize / 2 - gapSize - lineSize;
-                    float startPadding = a == (selectedCompression + 1) ? dpf2(2) : 0;
-                    float endPadding = a == selectedCompression ? dpf2(2) : 0;
-                    canvas.drawRect(x + startPadding, cy - dp(1), x + lineSize - endPadding, cy + dp(2), paint);
-                }
-            }
-
-            canvas.drawText(lowQualityDescription, sideSide, cy - dp(16), textPaint);
-            float width = textPaint.measureText(hightQualityDescription);
-            canvas.drawText(hightQualityDescription, getMeasuredWidth() - sideSide - width, cy - dp(16), textPaint);
-        }
-    }
 
     public void updateMuteButton() {
         if (videoPlayer != null) {
@@ -21476,6 +21435,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private boolean needEncoding() {
+        return needEncoding(resultWidth, resultHeight);
+    }
+
+    private boolean needEncoding(int resultWidth, int resultHeight) {
         Object mediaEntities = editState.croppedPaintPath != null
                 ? (editState.croppedMediaEntities != null && !editState.croppedMediaEntities.isEmpty() ? editState.croppedMediaEntities : null)
                 : (editState.mediaEntities != null && !editState.mediaEntities.isEmpty() ? editState.mediaEntities : null);
@@ -21622,8 +21585,89 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         containerView.invalidate();
     }
 
-    private TextView originalQualityButton;
+    /** LuxGram: how far down the slider for the quality goes when it is not needed. */
+    private static final int LUX_QUALITY_AWAY = com.radolyn.ayugram.LuxQualityPicker.HEIGHT + 60;
     private boolean originalBeforeQualityView;
+
+    private com.radolyn.ayugram.LuxQualityPicker createLuxQuality(int widest) {
+        final BlurringShader.StoryBlurDrawer[] blur = new BlurringShader.StoryBlurDrawer[1];
+        final com.radolyn.ayugram.LuxQualityPicker picker = new com.radolyn.ayugram.LuxQualityPicker(parentActivity, new com.radolyn.ayugram.LuxQualityPicker.Host() {
+            @Override
+            public void choose(int index) {
+                final boolean original = index >= compressionsCount;
+                final Object object = currentIndex >= 0 && currentIndex < imagesArrLocals.size() ? imagesArrLocals.get(currentIndex) : null;
+                if (object instanceof MediaController.PhotoEntry && isOriginalQuality() != original) {
+                    ((MediaController.PhotoEntry) object).original = original;
+                }
+                // the original does not change which size was used last
+                selectedCompression = original ? previousCompression : index;
+                didChangedCompressionLevel(false);
+            }
+
+            @Override
+            public void chosen() {
+                requestVideoPreview(1);
+            }
+
+            @Override
+            public void behind(Canvas canvas) {
+                drawCaptionBlur(canvas, blur[0], 0xff1e1e22, 0x26000000, false, true, false);
+            }
+        }) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(widthMeasureSpec), widest), MeasureSpec.EXACTLY), heightMeasureSpec);
+            }
+        };
+        blur[0] = new BlurringShader.StoryBlurDrawer(blurManager, picker, BlurringShader.StoryBlurDrawer.BLUR_TYPE_BACKGROUND);
+        return picker;
+    }
+
+    /** LuxGram: every size this video can have and, as the last one, the file as it is. How much each of them weighs comes a bit later. */
+    private void fillLuxQuality() {
+        final int count = compressionsCount;
+        if (count <= 0) {
+            return;
+        }
+        final boolean turned = rotationValue == 90 || rotationValue == 270;
+        final ArrayList<com.radolyn.ayugram.LuxQualityPicker.Level> levels = new ArrayList<>();
+        final int[] bitrates = new int[count + 1];
+        final Size[] sizes = new Size[count + 1];
+        for (int i = 0; i <= count; i++) {
+            if (i == count && !isOriginalQualityAvailable()) {
+                break;
+            }
+            final Size size = sizes[i] = i == count ? new Size(originalWidth, originalHeight) : calculateResultVideoSize(i);
+            final boolean same = size.getWidth() == originalWidth && size.getHeight() == originalHeight;
+            bitrates[i] = !needEncoding(size.getWidth(), size.getHeight()) ? 0 : same ? originalBitrate
+                    : MediaController.makeVideoBitrate(originalHeight, originalWidth, originalBitrate, size.getHeight(), size.getWidth());
+            levels.add(new com.radolyn.ayugram.LuxQualityPicker.Level(turned ? size.getHeight() : size.getWidth(), turned ? size.getWidth() : size.getHeight(), i == count));
+        }
+        qualityChooseView.set(levels, isOriginalQuality() ? count : selectedCompression);
+
+        final float duration = videoDuration, part = duration > 0 ? Math.min(1, estimatedDuration / duration) : 1;
+        final long whole = originalSize, sound = audioFramesSize;
+        Utilities.globalQueue.postRunnable(() -> {
+            final long[] weights = new long[levels.size()];
+            for (int i = 0; i < weights.length; i++) {
+                if (bitrates[i] == 0) {
+                    weights[i] = (long) (whole * part);
+                } else {
+                    final int real = MediaController.extractRealEncoderBitrate(sizes[i].getWidth(), sizes[i].getHeight(), bitrates[i], false);
+                    weights[i] = (long) ((sound + (long) (real / 8 * duration / 1000)) * part);
+                    weights[i] += weights[i] / (32 * 1024) * 16;
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                for (int i = 0; i < weights.length; i++) {
+                    levels.get(i).setWeight(weights[i]);
+                }
+                if (qualityChooseView != null) {
+                    qualityChooseView.weighed();
+                }
+            });
+        });
+    }
 
     /** LuxGram: "OS" makes sense only for photos and videos that go to a chat as they are. */
     private boolean isOriginalQualityAvailable() {
@@ -21653,7 +21697,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private Size calculateResultVideoSize() {
-        if (compressionsCount == 1 || isOriginalQuality()) {
+        return isOriginalQuality() ? new Size(originalWidth, originalHeight) : calculateResultVideoSize(selectedCompression);
+    }
+
+    private Size calculateResultVideoSize(int selectedCompression) {
+        if (compressionsCount == 1) {
             return new Size(originalWidth, originalHeight);
         }
         float maxSize;
@@ -21751,7 +21799,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (fancyShadows) {
                 navigationBar.setVisibility(View.VISIBLE);
                 navigationBar.setAlpha(sendPhotoType == SELECT_TYPE_STICKER ? 1f : 0f);
-                navigationBar.setBackgroundColor((sendPhotoType == SELECT_TYPE_STICKER ? 0x66000000 : 0x7f000000));
+                navigationBar.setBackgroundColor((sendPhotoType == SELECT_TYPE_STICKER ? 0x66000000 : 0));
             }
             qualityChooseView.setTag(1);
             qualityChooseViewAnimation.playTogether(
@@ -21763,8 +21811,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         } else {
             qualityChooseView.setTag(null);
             qualityChooseViewAnimation.playTogether(
-                    ObjectAnimator.ofFloat(qualityChooseView, View.TRANSLATION_Y, 0, dp(166)),
-                    ObjectAnimator.ofFloat(qualityPicker, View.TRANSLATION_Y, 0, dp(166)),
+                    ObjectAnimator.ofFloat(qualityChooseView, View.TRANSLATION_Y, 0, dp(LUX_QUALITY_AWAY)),
+                    ObjectAnimator.ofFloat(qualityPicker, View.TRANSLATION_Y, 0, dp(LUX_QUALITY_AWAY)),
                     ObjectAnimator.ofFloat(navigationBar, View.ALPHA, 1, fancyShadows ? 0 : 1)
             );
         }

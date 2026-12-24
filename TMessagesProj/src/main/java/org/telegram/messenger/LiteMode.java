@@ -118,8 +118,15 @@ public class LiteMode {
             if (lastPowerSaverApplied) {
                 onPowerSaverApplied(lastPowerSaverApplied = false);
             }
+            return com.radolyn.ayugram.LuxHeat.leave(value);
         }
         return value;
+    }
+
+    /** LuxGram: the phone got warm or has cooled down. */
+    public static void onHeatChanged(int before) {
+        onFlagsUpdate(before, getValue());
+        GlassEngine.getCurrentGlassSettings();
     }
 
     private static final long BATTERY_LEVEL_QUERY_INTERVAL = 60 * 1000;
@@ -182,6 +189,7 @@ public class LiteMode {
     }
 
     public static void registerBatteryReceiver() {
+        com.radolyn.ayugram.LuxHeat.start();
         try {
             // ACTION_BATTERY_CHANGED is sticky, the current state is returned right away
             final Intent intent = ApplicationLoader.applicationContext.registerReceiver(new BatteryReceiver(), new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

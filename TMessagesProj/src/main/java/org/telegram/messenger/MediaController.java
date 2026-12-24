@@ -7016,7 +7016,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         int originalBitrate = info.originalBitrate;
         boolean isSecret = DialogObject.isEncryptedDialog(messageObject.getDialogId()) || info.forceFragmenting;
         final File cacheFile = new File(messageObject.messageOwner.attachPath);
-        if (!isSecret && messageObject.isRoundVideo() && videoPath != null && startTime <= 0 && !cacheFile.getAbsolutePath().equals(videoPath)
+        if (!isSecret && messageObject.isRoundVideo() && info.cropState == null && videoPath != null && startTime <= 0 && !cacheFile.getAbsolutePath().equals(videoPath)
                 && fitRoundVideo(convertMessage, new File(videoPath), cacheFile)) {
             return true;
         }

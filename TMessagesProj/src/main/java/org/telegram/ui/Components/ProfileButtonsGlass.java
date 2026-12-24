@@ -120,6 +120,9 @@ public final class ProfileButtonsGlass {
         headerSource = new Source(new SettingsSource(simpleGlass.factory));
 
         actionsFactory = createFactory(engine, actionsSource);
+        if (com.radolyn.ayugram.LuxLiquid.on()) {
+            actionsFactory.setLiquidGlassEffectAllowed(true);
+        }
         headerFactory = createFactory(engine, headerSource);
         headerFactory.setLiquidGlassEffectAllowed(true);
 

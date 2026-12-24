@@ -621,6 +621,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int enable_no_forwards = 46;
     private final static int disable_no_forwards = 47;
     private final static int send_money = 48;
+    private final static int lux_clear = 9001;
+    private final static int lux_delete_chat = 9002;
 
     private Rect rect = new Rect();
 
@@ -1803,6 +1805,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         paint.setAlpha(Math.round(paint.getAlpha() * under));
                     }
                     canvas.drawRect(0, 0, getMeasuredWidth(), y1, paint);
+                    com.radolyn.ayugram.LuxScene.over(canvas, currentColor, getMeasuredWidth(), y1, paint.getAlpha() / 255f);
                 }
                 if (progressToGradient > 0) {
                     if (backdrop.isReady()) {
@@ -1856,6 +1859,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (colored < 1f) {
                         gapPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
                         canvas.drawRect(0, y1, getMeasuredWidth(), Math.min(v, mediaTop), gapPaint);
+                        canvas.save();
+                        canvas.clipRect(0, y1, getMeasuredWidth(), Math.min(v, mediaTop));
+                        com.radolyn.ayugram.LuxScene.over(canvas, gapPaint.getColor(), getMeasuredWidth(), getMeasuredHeight(), 1f);
+                        canvas.restore();
                     }
                     if (colored > 0f) {
                         canvas.save();
@@ -3044,6 +3051,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     leaveChatPressed(false);
                 } else if (id == delete_group) {
                     leaveChatPressed(true);
+                } else if (id == lux_clear) {
+                    com.radolyn.ayugram.LuxClear.ask(ProfileActivity.this, currentChat, chatInfo, null);
+                } else if (id == lux_delete_chat) {
+                    luxDeleteChat();
                 } else if (id == enable_no_forwards) {
                     if (!getUserConfig().isPremium()) {
                         new PremiumFeatureBottomSheet(ProfileActivity.this, getContext(), currentAccount, false, PremiumPreviewFragment.PREMIUM_FEATURE_SHARING_DISABLE, false, null).show();
@@ -3495,6 +3506,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (grayAlpha > 0f) {
                         grayPaint.setColor(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundGray), grayAlpha));
                         canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), grayPaint);
+                        com.radolyn.ayugram.LuxScene.over(canvas, getThemedColor(Theme.key_windowBackgroundGray), getMeasuredWidth(), getMeasuredHeight(), grayAlpha);
                     }
                 }
                 if (colored > 0f) {
@@ -8352,6 +8364,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return false;
     }
 
+    /** LuxGram: the same as in the chat, for people, bots and deleted accounts. */
+    private void luxDeleteChat() {
+        final TLRPC.User user = getMessagesController().getUser(userId);
+        if (user == null) return;
+        AlertsCreator.createClearOrDeleteDialogAlert(ProfileActivity.this, false, null, user, false, true, false, false, (param) -> {
+            playProfileAnimation = 0;
+            getNotificationCenter().removeObserver(ProfileActivity.this, NotificationCenter.closeChats);
+            getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
+            finishFragment();
+            getNotificationCenter().postNotificationName(NotificationCenter.needDeleteDialog, userId, user, null, param);
+        });
+    }
+
     private void leaveChatPressed(boolean delete) {
         boolean isForum = ChatObject.isForum(currentChat);
         AlertsCreator.createClearOrDeleteDialogAlert(ProfileActivity.this, false, currentChat, null, false, isForum || delete || (currentChat != null && currentChat.creator), delete, !isForum, (param) -> {
@@ -13129,6 +13154,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (!isBot && getContactsController().contactsDict.get(userId) != null) {
                     otherItem.addSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
                 }
+                if (currentEncryptedChat == null && getDialogId() != UserObject.VERIFY && getMessagesController().dialogs_dict.get(userId) != null) { // LuxGram
+                    otherItem.addSubItem(lux_delete_chat, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteChatUser)).setColorKeys(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
+                }
             }
         } else if (chatId != 0) {
             TLRPC.Chat chat = getMessagesController().getChat(chatId);
@@ -13136,6 +13164,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             if (topicId == 0 && ChatObject.canChangeChatInfo(chat)) {
                 createAutoDeleteItem(context);
+            }
+            if (topicId == 0 && com.radolyn.ayugram.LuxClear.allowed(chat)) {
+                otherItem.addSubItem(lux_clear, R.drawable.msg_clear, LocaleController.getString(R.string.ClearHistory));
             }
             if (ChatObject.isChannel(chat)) {
                 if (isTopic) {

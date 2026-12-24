@@ -1,0 +1,10 @@
+# What Android compiles before it has watched the app for a day. Without it everything runs interpreted after each update,
+# which is slow and warms the phone up. The names are the ones of the sources: the build turns them into the short ones.
+HPLorg/telegram/**->**(**)**
+HPLcom/radolyn/**->**(**)**
+HPLandroidx/recyclerview/**->**(**)**
+HPLandroidx/collection/**->**(**)**
+HPLandroidx/dynamicanimation/**->**(**)**
+HPLandroidx/media3/**->**(**)**
+HPLcom/google/android/exoplayer2/**->**(**)**
+HPLme/vkryl/**->**(**)**

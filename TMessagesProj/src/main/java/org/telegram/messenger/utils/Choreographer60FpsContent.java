@@ -85,16 +85,19 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
 
     public void postInvalidateDrawable(Drawable drawable) {
         checkMainThread();
+        wake();
         mDrawablesToInvalidate.add(drawable);
     }
 
     public void postInvalidateDrawable30fps(Drawable drawable) {
         checkMainThread();
+        wake();
         mDrawablesToInvalidate30fps.add(drawable);
     }
 
     public void postInvalidateView(View view) {
         checkMainThread();
+        wake();
         mViewsToInvalidate.add(view);
     }
 
@@ -210,7 +213,31 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
     // ── Private implementation ────────────────────────────────────────────────
 
     private Choreographer60FpsContent() {
-        mChoreographer.postFrameCallback(this);
+        wake();
+    }
+
+    /** LuxGram: the clock goes only while somebody needs it, else it would wake the app at every refresh of the screen. */
+    private boolean mAwake;
+
+    private void wake() {
+        if (!mAwake) {
+            mAwake = true;
+            mLastVsyncNs = 0;
+            mChoreographer.postFrameCallback(this);
+        }
+    }
+
+    private boolean isNeeded() {
+        if (!mViewsToInvalidate.isEmpty() || !mDrawablesToInvalidate.isEmpty() || !mDrawablesToInvalidate30fps.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < mGroups.size(); i++) {
+            final CallbackGroup group = mGroups.valueAt(i);
+            if (!group.callbacks.isEmpty() || !group.runnableCallbacks.isEmpty() || group.runnableCallbacksOnce != null && !group.runnableCallbacksOnce.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -227,7 +254,11 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
             }
         }
 
-        mChoreographer.postFrameCallback(this);
+        if (isNeeded()) {
+            mChoreographer.postFrameCallback(this);
+        } else {
+            mAwake = false;
+        }
     }
 
     private void dispatchFrame(long frameTimeNanos) {
@@ -279,6 +310,7 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
     }
 
     private CallbackGroup getOrCreateGroup(int fps) {
+        wake(); // whoever asks for a group joins it at once
         fps = Math.max(1, Math.min(fps, TARGET_FPS));
         CallbackGroup group = mGroups.get(fps);
         if (group == null) {

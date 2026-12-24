@@ -732,6 +732,11 @@ public class ChatActivity extends BaseFragment implements
     private String reportTitle;
     private byte[] reportOption;
     private String reportMessage;
+    /** LuxGram: here one marks the messages that stay when everything else is cleared, see LuxClear. */
+    private boolean luxExceptions;
+    private int luxSelectionLimit() {
+        return luxExceptions ? 1000 : 100;
+    }
     public boolean isReport() {
         return !TextUtils.isEmpty(reportTitle);
     }
@@ -1734,6 +1739,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int chat_menu_topics_panel = 75;
 
     private final static int id_chat_compose_panel = 1000;
+    private final static int lux_rules = 7001;
 
     RecyclerListView.OnItemLongClickListenerExtended onItemLongClickListener = new RecyclerListView.OnItemLongClickListenerExtended() {
         @Override
@@ -1825,7 +1831,7 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                     if (messageObject.contentType == 0) {
-                        if (selected && selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= 100) {
+                        if (selected && selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= luxSelectionLimit()) {
                             limitReached = true;
                         } else {
                             limitReached = false;
@@ -2760,6 +2766,7 @@ public class ChatActivity extends BaseFragment implements
         }
         reportTitle = arguments.getString("reportTitle", null);
         reportOption = arguments.getByteArray("reportOption");
+        luxExceptions = arguments.getBoolean("luxExceptions", false);
         reportMessage = arguments.getString("reportMessage", null);
         pulled = arguments.getBoolean("pulled", false);
         historyPreloaded = arguments.getBoolean("historyPreloaded", false);
@@ -3963,6 +3970,8 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                     showDialog(AlertsCreator.createTTLAlert(getParentActivity(), currentEncryptedChat, themeDelegate).create());
+                } else if (id == lux_rules) {
+                    com.radolyn.ayugram.LuxChatCover.showRules(ChatActivity.this, dialog_id);
                 } else if (id == clear_history || id == delete_chat || id == auto_delete_timer) {
                     if (getParentActivity() == null) {
                         return;
@@ -3980,6 +3989,12 @@ public class ChatActivity extends BaseFragment implements
                                 }, getResourceProvider());
                             }
                         }
+                        return;
+                    }
+
+                    if (id == clear_history && com.radolyn.ayugram.LuxClear.allowed(currentChat)) { // LuxGram: for everybody
+                        com.radolyn.ayugram.LuxClear.ask(ChatActivity.this, currentChat, chatInfo,
+                            ChatObject.isChannel(currentChat) && (!currentChat.megagroup || ChatObject.isPublic(currentChat)) ? null : () -> performHistoryClear(false, false));
                         return;
                     }
 
@@ -4266,7 +4281,7 @@ public class ChatActivity extends BaseFragment implements
         }
         if (isReport()) {
             actionBar.setTitle(reportTitle);
-            actionBar.setSubtitle(getString(R.string.ReportSelectMessages));
+            actionBar.setSubtitle(luxExceptions ? com.radolyn.ayugram.LuxClear.hint() : getString(R.string.ReportSelectMessages));
         } else if (startLoadFromDate != 0) {
             final int date = startLoadFromDate;
             actionBar.setOnClickListener((v) -> {
@@ -4532,6 +4547,9 @@ public class ChatActivity extends BaseFragment implements
             }
             if (themeDelegate.isThemeChangeAvailable(true)) {
                 headerItem.lazilyAddSubItem(change_colors, R.drawable.msg_background, LocaleController.getString(R.string.SetWallpapers));
+            }
+            if (chatMode == MODE_DEFAULT && getDialogId() != UserObject.VERIFY) {
+                headerItem.lazilyAddSubItem(lux_rules, R.drawable.msg_secret, com.radolyn.ayugram.LuxChatRules.title());
             }
             if (currentUser != null && currentUser.self && getDialogId() != UserObject.VERIFY) {
                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
@@ -7995,6 +8013,8 @@ public class ChatActivity extends BaseFragment implements
 
         instantCameraView = null;
 
+        // LuxGram: the new one applies the draft while it is being made. A voice draft would go to the old one, which is already destroyed.
+        chatActivityEnterView = null;
         chatActivityEnterView = new ChatActivityEnterView(getParentActivity(), contentView, this, chatMode != MODE_EDIT_BUSINESS_LINK, themeDelegate) {
 
             int lastContentViewHeight;
@@ -8729,6 +8749,8 @@ public class ChatActivity extends BaseFragment implements
                     args.putLong("chat_id", -dialogId);
                 }
                 presentFragment(new ChatActivity(args));
+            } else if (luxExceptions) {
+                com.radolyn.ayugram.LuxClear.askExcept(this, currentChat, chatInfo, selectedMessagesIds[0], selectedMessagesIds[1]);
             } else if (isReport()) {
                 ArrayList<Integer> ids = new ArrayList<>();
                 for (int b = 0; b < selectedMessagesIds[0].size(); b++) {
@@ -9212,6 +9234,7 @@ public class ChatActivity extends BaseFragment implements
 
         onBottomItemsVisibilityChanged();
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
+        com.radolyn.ayugram.LuxChatCover.update(this);
         Timer.finish(t);
 
         if (restoreVoiceRecording) {
@@ -17488,7 +17511,7 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
-        if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
+        if (!firstLoading && !paused && !inPreviewMode && !com.radolyn.ayugram.LuxChatRules.isLocked(dialog_id) && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
             int scheduledRead = 0;
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;
@@ -19525,6 +19548,7 @@ public class ChatActivity extends BaseFragment implements
                 || child == messagesSearchListContainer
                 || child == topicsPanel // its dim over the cutout too, the panel under the navigation bar
                 || child instanceof SimpleActionBarMenuOverlay // over the header too: the menus grow out of its buttons
+                || child instanceof com.radolyn.ayugram.LuxChatCover
             );
         }
 
@@ -20205,7 +20229,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         if (clearHistoryItem != null && chatInfo != null) {
-            boolean visible = chatInfo.can_delete_channel || !ChatObject.isChannel(currentChat) || currentChat.megagroup && !ChatObject.isPublic(currentChat);
+            boolean visible = com.radolyn.ayugram.LuxClear.allowed(currentChat) || chatInfo.can_delete_channel || !ChatObject.isChannel(currentChat) || currentChat.megagroup && !ChatObject.isPublic(currentChat);
             clearHistoryItem.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
         checkAndUpdateAvatar();
@@ -20425,8 +20449,8 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
             } else {
-                if (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= 100) {
-                    AndroidUtilities.shakeView(selectedMessagesCountTextView);
+                if (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= luxSelectionLimit()) {
+                    AndroidUtilities.shakeView(luxExceptions ? bottomOverlayChatText : selectedMessagesCountTextView);
                     Vibrator vibrator = (Vibrator) ApplicationLoader.applicationContext.getSystemService(Context.VIBRATOR_SERVICE);
                     if (vibrator != null) {
                         vibrator.vibrate(200);
@@ -20729,7 +20753,11 @@ public class ChatActivity extends BaseFragment implements
             }
         } else {
             int size = selectedMessagesIds[0].size() + selectedMessagesIds[1].size();
-            if (size == 0) {
+            if (luxExceptions) {
+                bottomOverlayChatText.setText(com.radolyn.ayugram.LuxClear.button(size));
+                bottomOverlayChatText.setAlpha(size == 0 ? 0.5f : 1.0f);
+                bottomOverlayChatText.setEnabled(size != 0);
+            } else if (size == 0) {
                 bottomOverlayChatText.setText(LocaleController.getString(R.string.ReportMessagesNoCaps));
                 bottomOverlayChatText.setAlpha(0.5f);
                 bottomOverlayChatText.setEnabled(false);
@@ -28845,6 +28873,9 @@ public class ChatActivity extends BaseFragment implements
     public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
         super.onTransitionAnimationEnd(isOpen, backward);
         if (isOpen) {
+            com.radolyn.ayugram.LuxChatCover.appeared(this);
+        }
+        if (isOpen) {
             if (backward) {
                 if (showPinBulletin && pinBulletin != null) {
                     pinBulletin.show();
@@ -31403,6 +31434,10 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (wasPaused) { // back from the background, there is no transition then
+            com.radolyn.ayugram.LuxChatCover.update(this);
+            AndroidUtilities.runOnUIThread(() -> com.radolyn.ayugram.LuxChatCover.appeared(this), 350);
+        }
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -36312,7 +36347,7 @@ public class ChatActivity extends BaseFragment implements
                         params.suggestionParams = messageSuggestionParams;
                         getSendMessagesHelper().sendMessage(params);
                     }
-                    getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    getSendMessagesHelper().sendMessage(fmessages, did, fragment.luxHide[0], fragment.luxHide[1], notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
                 }
                 fragment.finishFragment();
                 createUndoView();
@@ -36400,6 +36435,11 @@ public class ChatActivity extends BaseFragment implements
                         chatActivity.showFieldPanelForReplyQuote(replyingMessageObject, replyingQuote);
                     } else {
                         chatActivity.showFieldPanelForForward(true, fmessages);
+                        if (fragment.luxHide[0] && chatActivity.messagePreviewParams != null) {
+                            chatActivity.messagePreviewParams.hideForwardSendersName = true;
+                            chatActivity.messagePreviewParams.hideCaption = fragment.luxHide[1];
+                            chatActivity.fallbackFieldPanel();
+                        }
                     }
                     if (chatActivity.getDialogId() == getDialogId() && !AndroidUtilities.isTablet()) {
                         removeSelfFromStack();

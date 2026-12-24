@@ -7477,6 +7477,8 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private ActionBarMenuSubItem actionScheduleButton;
+    private com.radolyn.ayugram.LuxForward luxForward;
+
     private boolean onSendLongClick(View view) {
         if (isInScheduleMode() || parentFragment != null && parentFragment.getChatMode() == ChatActivity.MODE_QUICK_REPLIES || animatorEphemeralMessageVisibility.getValue()) {
             return false;
@@ -7515,6 +7517,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                 boolean scheduleButtonValue = parentFragment != null && parentFragment.canScheduleMessage();
                 boolean sendWithoutSoundButtonValue = !(self || slowModeTimer > 0 && !isInScheduleMode());
+                if (!isStories) {
+                    luxForward = new com.radolyn.ayugram.LuxForward(getContext(), sendPopupLayout, resourcesProvider);
+                }
                 if (scheduleButtonValue) {
                     actionScheduleButton = new ActionBarMenuSubItem(getContext(), true, !sendWithoutSoundButtonValue, resourcesProvider);
                     if (self) {
@@ -7583,6 +7588,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             if (actionScheduleButton != null) {
                 actionScheduleButton.setVisibility(voiceOnce ? View.GONE : View.VISIBLE);
+            }
+            if (luxForward != null) {
+                luxForward.bind(currentAccount, parentFragment == null ? null : parentFragment.messagePreviewParams, parentFragment == null ? null : parentFragment::fallbackFieldPanel);
             }
 
             if (sendWhenOnlineButton != null) {
@@ -7808,6 +7816,15 @@ public class ChatActivityEnterView extends FrameLayout implements
         final boolean self = parentFragment != null && UserObject.isUserSelf(parentFragment.getCurrentUser());
         boolean scheduleButtonValue = parentFragment != null && parentFragment.canScheduleMessage();
         boolean sendWithoutSoundButtonValue = !(self || slowModeTimer > 0 && !isInScheduleMode());
+        if (parentFragment != null) { // LuxGram: a text of mine goes together with the forwarded messages
+            com.radolyn.ayugram.LuxForward.add(options, currentAccount, parentFragment.messagePreviewParams, () -> {
+                parentFragment.fallbackFieldPanel();
+                if (messageSendPreview != null) {
+                    messageSendPreview.dismiss(false);
+                    messageSendPreview = null;
+                }
+            });
+        }
         options.addGapIf(aiItem && (scheduleButtonValue || sendWithoutSoundButtonValue
             || parentFragment != null && delegate != null && ChatObject.isMonoForum(parentFragment.getCurrentChat())));
         if (scheduleButtonValue) {
@@ -14460,7 +14477,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 recordTimerView.stop();
             }
         }
-        delegate.onAudioVideoInterfaceUpdated();
+        if (delegate != null) {
+            delegate.onAudioVideoInterfaceUpdated();
+        }
         updateSendAsButton();
         lastRecordState = recordState;
         dictUpdateControlsShift(); // [DICT-VOICE] the recording's start / end
@@ -14488,7 +14507,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             slideText.setCancelToProgress(0f);
         }
 
-        delegate.onAudioVideoInterfaceUpdated();
+        if (delegate != null) {
+            delegate.onAudioVideoInterfaceUpdated();
+        }
         updateSendAsButton();
     }
 

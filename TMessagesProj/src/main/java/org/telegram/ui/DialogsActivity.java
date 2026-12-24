@@ -680,6 +680,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private Runnable shareLinkSearchRunnable;
 
     private ArrayList<Long> selectedDialogs = new ArrayList<>();
+    /** LuxGram: what is taken away from forwarded messages: [0] the name of the sender, [1] the caption. */
+    public final boolean[] luxHide = new boolean[2];
     public boolean notify = true;
     public int scheduleDate;
     public int scheduleRepeatPeriod;
@@ -9603,6 +9605,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         });
                         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
                         showDialog(builder.create());
+                    } else if (action == clear && com.radolyn.ayugram.LuxClear.allowed(chat)) { // LuxGram: for everybody
+                        hideActionMode(false);
+                        final boolean clearsForMe = !ChatObject.isChannel(chat) || chat.megagroup && !ChatObject.isPublic(chat);
+                        com.radolyn.ayugram.LuxClear.ask(DialogsActivity.this, chat, getMessagesController().getChatFull(chat.id),
+                            clearsForMe ? () -> performDeleteOrClearDialogAction(action, selectedDialog, chat, false, false) : null);
                     } else {
                          AlertsCreator.createClearOrDeleteDialogAlert(DialogsActivity.this, action == clear, chat, user, DialogObject.isEncryptedDialog(dialog.id), action == delete, false, false, (param) -> {
                             hideActionMode(false);
@@ -10059,7 +10066,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 clearItem.setVisibility(View.GONE);
             } else {
                 clearItem.setVisibility(View.VISIBLE);
-                if (canClearCacheCount != 0) {
+                if (canClearCacheCount != 0 && !(count == 1 && com.radolyn.ayugram.LuxClear.allowed(getMessagesController().getChat(-selectedDialogs.get(0))))) {
                     clearItem.setText(LocaleController.getString(R.string.ClearHistoryCache));
                 } else {
                     clearItem.setText(LocaleController.getString(R.string.ClearHistory));
@@ -12184,7 +12191,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         final boolean multipleMedia = sharedMediaEntries != null && sharedMediaEntries.size() > 1;
 
-        ItemOptions.makeOptions(this, view)
+        final ItemOptions luxOptions = ItemOptions.makeOptions(this, view);
+        if (initialDialogsType == DIALOGS_TYPE_FORWARD && !isQuote && delegate instanceof ChatActivity) {
+            com.radolyn.ayugram.LuxForward.add(luxOptions, luxHide, () -> BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, com.radolyn.ayugram.LuxForward.state(luxHide)).show());
+        }
+        luxOptions
             .addIf(canSendDocs, R.drawable.msg_sendfile, LocaleController.getString(multipleMedia ? R.string.SendAsFiles : R.string.SendAsFile), () -> {
                 this.forceDocument = true;
                 if (delegate == null || selectedDialogs.isEmpty()) {

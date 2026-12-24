@@ -1,0 +1,86 @@
+// Santa pulls an arc of liquid glass over the screen, see LuxSleigh: before it is the old account, behind it the new one.
+// Everything is measured in units, 360 of them are the width of a phone.
+uniform shader fresh;      // the new account, alive
+uniform shader old;        // the picture of the old one
+uniform float unit;        // how many pixels a unit is
+uniform float2 size;
+uniform float2 hand;       // the hand that pulls the middle of the arc
+uniform float sag;         // how far the ends of the arc stay behind
+uniform float done;
+
+const float WIDE = 31.0;   // half of the width of the arc
+const float BACK = 24.0;   // how far its middle is behind the hand
+
+// Which way the arc goes here, and how far behind its middle this place is.
+float3 arc(float2 q, float bow) {
+  float u = (q.y - hand.y) / size.y;
+  float r = sqrt(1.0 + 9.0 * u * u);
+  float2 n = normalize(float2(1.0, sag * bow * 9.0 * u / (r * size.y)));
+  return float3(n, (hand.x - sag * bow * (r - 1.0) - q.x) * n.x);
+}
+
+float2 inside(float2 q) {
+  return clamp(q, float2(0.5), size - 0.5) * unit;
+}
+
+// Both accounts lie at different depths and are drawn along with the arc.
+float3 scene(float2 q) {
+  float3 a = arc(q, 1.0);
+  float d = a.z - BACK;
+  float seen = smoothstep(-3.0, 3.0, d);
+  float3 c = float3(0.0);
+  if (seen < 1.0) {
+    c += (1.0 - seen) * old.eval(inside(q - float2(26.0 * done, 0.0) - a.xy * 16.0 * exp(min(d, 0.0) / 60.0))).rgb;
+  }
+  if (seen > 0.0) {
+    float calm = 1.0 - smoothstep(0.78, 1.0, done);
+    c += seen * fresh.eval(inside(q + float2(44.0 * (1.0 - done), 0.0) - a.xy * 34.0 * exp(-max(d, 0.0) / 95.0) * calm)).rgb;
+  }
+  return c;
+}
+
+// A bar of glass, d is the way from its middle.
+float3 glass(float2 p, float3 c, float3 a, float d, float wide, float bent, float power) {
+  float u = abs(d) / wide;
+  if (power <= 0.0 || u > 1.6 + 30.0 / wide) {
+    return c;
+  }
+  if (u >= 1.0) { // its shadow
+    return c * (1.0 - 0.34 * power * exp(-(u - 1.0) * wide / 11.0));
+  }
+  float2 back = -a.xy * sign(d);
+  float bend = pow(u, 2.1) * bent;
+  float2 split = back * (1.0 + bend * 0.15);
+  float2 q = p + back * bend;
+  float3 v = float3(scene(q + split).r, scene(q).g, scene(q - split).b);
+  float grey = dot(v, float3(0.3, 0.59, 0.11));
+  float e = (1.0 - u) * wide;
+  float lit = dot(-back, normalize(float2(0.55, 0.84)));
+  v = mix(float3(grey), v, 1.35) * float3(0.93, 0.955, 1.0) + float3(0.045, 0.05, 0.07);
+  v *= 1.0 - 0.34 * power * pow(u, 5.0) * (1.0 - 0.5 * max(lit, 0.0));
+  float side = d / wide;
+  float one = (side + 0.52) / 0.13;
+  float two = (side - 0.45) / 0.25;
+  v += float3(1.0) * power * (0.34 * exp(-one * one) + 0.12 * exp(-two * two));
+  v = mix(v, float3(1.0), 0.92 * (1.0 - smoothstep(0.2, 1.9, abs(e - 1.1))) * (0.45 + 0.55 * abs(lit)));
+  return mix(c, clamp(v, 0.0, 1.0), power * clamp(e + 0.5, 0.0, 1.0));
+}
+
+half4 main(float2 at) {
+  float2 p = at / unit;
+  if (hand.x <= 0.0) {
+    return half4(half3(old.eval(at).rgb), 1.0);
+  }
+  float3 a = arc(p, 1.0);
+  float3 b = arc(p, 1.22);
+  float3 c = scene(p);
+  float d = a.z - BACK;
+  float birth = smoothstep(0.0, 40.0, hand.x);
+  float fade = birth * (1.0 - smoothstep(0.55, 0.95, done));
+  c = glass(p, c, b, b.z - BACK - 92.0, 13.0, 20.0, 0.62 * fade); // an echo of it, deeper and slower
+  c = glass(p, c, a, d, WIDE, 62.0, birth);
+  float slit = d / 1.7;
+  float shine = d / 10.0;
+  c += float3(0.80, 0.92, 1.0) * birth * (0.75 * exp(-slit * slit) + 0.20 * exp(-shine * shine));
+  return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
+}

@@ -9251,7 +9251,7 @@ public class Theme {
             settings.isWallpaperMotion = currentTheme.isMotion;
             settings.isPatternWallpaper = currentTheme.patternBgColor != 0;
         }
-        final Bitmap scene = overrideTheme || local || currentTheme != Theme.currentTheme ? null : com.radolyn.ayugram.LuxScene.picture();
+        final Bitmap scene = overrideTheme || local || currentTheme != Theme.currentTheme ? null : com.radolyn.ayugram.LuxScene.wallpaper();
         if (scene != null) {
             settings.wallpaper = new BitmapDrawable(scene);
             settings.wallpaper.setFilterBitmap(true);

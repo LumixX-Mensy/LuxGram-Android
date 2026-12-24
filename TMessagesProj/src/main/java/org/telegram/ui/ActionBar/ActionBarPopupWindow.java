@@ -294,6 +294,9 @@ public class ActionBarPopupWindow extends PopupWindow {
         public void setBackgroundColor(int color) {
             if (backgroundColor != color && backgroundDrawable != null) {
                 backgroundDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor = color, PorterDuff.Mode.MULTIPLY));
+                if (backgroundDrawable instanceof com.radolyn.ayugram.LuxGlass) {
+                    ((com.radolyn.ayugram.LuxGlass) backgroundDrawable).setGround(color);
+                }
             }
         }
 

@@ -200,7 +200,9 @@ class ChatsRemoteViewsFactory implements RemoteViewsService.RemoteViewsFactory {
             CharSequence messageString;
             CharSequence messageNameString;
             int textColor = mContext.getResources().getColor(R.color.widget_text);
-            if (message.messageOwner instanceof TLRPC.TL_messageService) {
+            if (com.radolyn.ayugram.LuxChatRules.hasPassword(id)) {
+                messageString = com.radolyn.ayugram.LuxChatRules.covered();
+            } else if (message.messageOwner instanceof TLRPC.TL_messageService) {
                 if (ChatObject.isChannel(chat) && (message.messageOwner.action instanceof TLRPC.TL_messageActionHistoryClear ||
                         message.messageOwner.action instanceof TLRPC.TL_messageActionChannelMigrateFrom)) {
                     messageString = "";

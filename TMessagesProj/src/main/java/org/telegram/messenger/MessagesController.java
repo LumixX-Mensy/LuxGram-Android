@@ -6281,7 +6281,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }));
     }
 
-    protected void processNewChannelDifferenceParams(int pts, int pts_count, long channelId) {
+    public void processNewChannelDifferenceParams(int pts, int pts_count, long channelId) {
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("processNewChannelDifferenceParams pts = " + pts + " pts_count = " + pts_count + " channeldId = " + channelId);
         }
@@ -12615,6 +12615,7 @@ public class MessagesController extends BaseController implements NotificationCe
             } else {
                 TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
                 req.id.add(messageObject.getId());
+                com.radolyn.ayugram.AyuGhost.about(req, messageObject.getDialogId());
                 getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (error == null) {
                         TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
@@ -12640,6 +12641,7 @@ public class MessagesController extends BaseController implements NotificationCe
         } else {
             TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
             req.id.add(mid);
+            com.radolyn.ayugram.AyuGhost.about(req, did);
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
                     TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
@@ -12718,6 +12720,7 @@ public class MessagesController extends BaseController implements NotificationCe
         } else {
             TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
             req.id.add(mid);
+            com.radolyn.ayugram.AyuGhost.about(req, dialogId);
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
                     TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
@@ -14395,8 +14398,16 @@ public class MessagesController extends BaseController implements NotificationCe
         getContactsController().deleteUnknownAppAccounts();
     }
 
+    private static final long[] LUX_PUSH_RETRY = {20_000, 2 * 60_000, 10 * 60_000};
+    private boolean luxPushAgain;
+    private int luxPushTries;
+
     public void registerForPush(@PushListenerController.PushType int pushType, String regid) {
-        if (TextUtils.isEmpty(regid) || registeringForPush || getUserConfig().getClientUserId() == 0) {
+        if (TextUtils.isEmpty(regid) || getUserConfig().getClientUserId() == 0) {
+            return;
+        }
+        if (registeringForPush) {
+            luxPushAgain = true; // LuxGram: with the address of now, when the answer about the old one is here
             return;
         }
         if (getUserConfig().registeredForPush && regid.equals(SharedConfig.pushString)) {
@@ -14414,7 +14425,8 @@ public class MessagesController extends BaseController implements NotificationCe
         req.token = regid;
         // LuxGram: a muted chat does not wake the phone up.
         req.no_muted = pushType == PushListenerController.PUSH_TYPE_WEB;
-        req.secret = SharedConfig.pushAuthKey;
+        req.secret = pushType == PushListenerController.PUSH_TYPE_WEB ? com.radolyn.ayugram.LuxPush.secret(currentAccount) : SharedConfig.pushAuthKey;
+        getConnectionsManager().resumeNetworkMaybe(); // LuxGram: an account that is not open may be asleep
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             UserConfig userConfig = UserConfig.getInstance(a);
             if (a != currentAccount && userConfig.isClientActivated()) {
@@ -14435,10 +14447,20 @@ public class MessagesController extends BaseController implements NotificationCe
                 SharedConfig.pushType = pushType;
                 getUserConfig().saveConfig(false);
             }
-            if (pushType == PushListenerController.PUSH_TYPE_WEB) {
-                com.radolyn.ayugram.LuxPush.answered(response instanceof TLRPC.TL_boolTrue ? null : error == null ? "no" : error.text);
+            if (pushType != PushListenerController.PUSH_TYPE_HUAWEI) {
+                com.radolyn.ayugram.LuxPush.answered(currentAccount, response instanceof TLRPC.TL_boolTrue ? null : error == null ? "no" : error.text);
             }
-            AndroidUtilities.runOnUIThread(() -> registeringForPush = false);
+            AndroidUtilities.runOnUIThread(() -> {
+                registeringForPush = false;
+                if (luxPushAgain) {
+                    luxPushAgain = false;
+                    registerForPush(SharedConfig.pushType, SharedConfig.pushString);
+                } else if (response instanceof TLRPC.TL_boolTrue) {
+                    luxPushTries = 0;
+                } else if (luxPushTries < LUX_PUSH_RETRY.length) {
+                    AndroidUtilities.runOnUIThread(() -> registerForPush(SharedConfig.pushType, SharedConfig.pushString), LUX_PUSH_RETRY[luxPushTries++]);
+                }
+            });
         });
     }
 

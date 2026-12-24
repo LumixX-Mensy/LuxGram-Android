@@ -12,8 +12,6 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.glass.GlassTabView;
 
 import java.util.ArrayList;
@@ -136,13 +134,16 @@ public final class LuxTabs {
         return true;
     }
 
-    /** From the menu of a tab. */
-    public static void hide(BaseFragment fragment, int account, int tab) {
-        final boolean done = turn(account, tab, false);
-        if (fragment.getContext() == null) return;
-        final BulletinFactory factory = BulletinFactory.of(fragment);
-        (done ? factory.createImageBulletin(R.drawable.msg_archive_hide, AyuStrings.get(AyuStrings.TAB_HIDDEN))
-                : factory.createImageBulletin(R.drawable.msg_info, AyuStrings.get(AyuStrings.TAB_STAYS))).show();
+    /** @return the account after this one in the order of the menu of accounts, or -1 when there is no other */
+    public static int nextAccount(int account) {
+        final ArrayList<Integer> accounts = new ArrayList<>();
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated()) {
+                accounts.add(a);
+            }
+        }
+        accounts.sort((a, b) -> Integer.compare(UserConfig.getInstance(a).loginTime, UserConfig.getInstance(b).loginTime));
+        return accounts.size() < 2 ? -1 : accounts.get((accounts.indexOf(account) + 1) % accounts.size());
     }
 
     static void reset() {

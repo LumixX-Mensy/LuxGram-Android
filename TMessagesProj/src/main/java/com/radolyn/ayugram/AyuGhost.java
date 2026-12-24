@@ -27,7 +27,42 @@ public final class AyuGhost {
     /** Read requests the user asked for explicitly: they go through even in ghost mode. */
     private static final Set<TLObject> allowed = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
+    /** Which chat a request is about when it does not say so itself. */
+    private static final java.util.Map<TLObject, Long> chats = Collections.synchronizedMap(new IdentityHashMap<>());
+
     private AyuGhost() {}
+
+    /** "This voice message was heard" carries only the number of the message. */
+    public static void about(TLObject request, long dialogId) {
+        chats.put(request, dialogId);
+    }
+
+    /** @return 0 when the request does not say which chat it is about */
+    private static long dialogOf(TLObject request) {
+        final Long known = chats.remove(request);
+        if (known != null) return known;
+        final TLRPC.InputPeer peer;
+        if (request instanceof TLRPC.TL_messages_setTyping) peer = ((TLRPC.TL_messages_setTyping) request).peer;
+        else if (request instanceof TLRPC.TL_messages_readHistory) peer = ((TLRPC.TL_messages_readHistory) request).peer;
+        else if (request instanceof TLRPC.TL_messages_readDiscussion) peer = ((TLRPC.TL_messages_readDiscussion) request).peer;
+        else if (request instanceof TLRPC.TL_messages_readSavedHistory) peer = ((TLRPC.TL_messages_readSavedHistory) request).parent_peer;
+        else if (request instanceof TL_stories.TL_stories_readStories) peer = ((TL_stories.TL_stories_readStories) request).peer;
+        else if (request instanceof TL_stories.TL_stories_incrementStoryViews) peer = ((TL_stories.TL_stories_incrementStoryViews) request).peer;
+        else if (request instanceof TLRPC.TL_messages_setEncryptedTyping) return secret(((TLRPC.TL_messages_setEncryptedTyping) request).peer);
+        else if (request instanceof TLRPC.TL_messages_readEncryptedHistory) return secret(((TLRPC.TL_messages_readEncryptedHistory) request).peer);
+        else if (request instanceof TLRPC.TL_channels_readHistory) return channel(((TLRPC.TL_channels_readHistory) request).channel);
+        else if (request instanceof TLRPC.TL_channels_readMessageContents) return channel(((TLRPC.TL_channels_readMessageContents) request).channel);
+        else return 0;
+        return peer == null ? 0 : DialogObject.getPeerDialogId(peer);
+    }
+
+    private static long secret(TLRPC.TL_inputEncryptedChat chat) {
+        return chat == null ? 0 : DialogObject.makeEncryptedDialogId(chat.chat_id);
+    }
+
+    private static long channel(TLRPC.InputChannel channel) {
+        return channel == null ? 0 : -channel.channel_id;
+    }
 
     /** @return true when the request must not be sent; its callback gets a harmless answer instead. */
     public static boolean intercept(int account, TLObject request, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp) {
@@ -53,10 +88,10 @@ public final class AyuGhost {
 
     private static boolean isBlocked(TLObject request) {
         if (request instanceof TLRPC.TL_messages_setTyping || request instanceof TLRPC.TL_messages_setEncryptedTyping) {
-            return !AyuConfig.sendUploadProgress;
+            return LuxChatRules.hidesTyping(dialogOf(request));
         }
         if (request instanceof TL_stories.TL_stories_readStories || request instanceof TL_stories.TL_stories_incrementStoryViews) {
-            return !AyuConfig.sendReadStories;
+            return LuxChatRules.hidesStories(dialogOf(request));
         }
         if (request instanceof TLRPC.TL_messages_readHistory ||
             request instanceof TLRPC.TL_messages_readEncryptedHistory ||
@@ -65,7 +100,8 @@ public final class AyuGhost {
             request instanceof TLRPC.TL_messages_readMessageContents ||
             request instanceof TLRPC.TL_channels_readHistory ||
             request instanceof TLRPC.TL_channels_readMessageContents) {
-            return !allowed.remove(request) && !AyuConfig.sendReadPackets;
+            final long dialogId = dialogOf(request);
+            return !allowed.remove(request) && LuxChatRules.hidesRead(dialogId);
         }
         return false;
     }
@@ -83,7 +119,7 @@ public final class AyuGhost {
 
     /** After a message is sent: the server shows us online and the chat stays unread for the other side; fix both. */
     public static void onRequestDone(int account, TLObject request, TLRPC.TL_error error) {
-        if (error != null || AyuConfig.sendOnlinePackets && AyuConfig.sendReadPackets) {
+        if (error != null || AyuConfig.sendOnlinePackets && AyuConfig.sendReadPackets && !LuxChatRules.anyGhost()) {
             return;
         }
         final TLRPC.InputPeer peer;
@@ -103,11 +139,11 @@ public final class AyuGhost {
         if (scheduleDate != 0) {
             return;
         }
-        if (!AyuConfig.sendReadPackets && AyuConfig.markReadAfterSend && peer != null) {
-            final long dialogId = DialogObject.getPeerDialogId(peer);
+        final long dialogId = peer == null ? 0 : DialogObject.getPeerDialogId(peer);
+        if (dialogId != 0 && AyuConfig.markReadAfterSend && LuxChatRules.hidesRead(dialogId)) {
             // only what was really opened on this device
             final Integer maxId = MessagesController.getInstance(account).dialogs_read_inbox_max.get(dialogId);
-            if (dialogId != 0 && maxId != null && maxId > 0) {
+            if (maxId != null && maxId > 0) {
                 markReadOnServer(account, dialogId, 0, maxId);
             }
         }

@@ -576,7 +576,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 wallpaper.draw(canvas);
                 canvas.restore();
             } else if (drawPageBackground) {
-                backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
+                final int color = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+                if (com.radolyn.ayugram.LuxScene.isGround(color)) {
+                    return; // the light behind the whole screen is seen here too
+                }
+                backgroundPaint.setColor(color);
                 canvas.drawRect(-side, top, getWidth() + side, bottom, backgroundPaint);
             }
         }

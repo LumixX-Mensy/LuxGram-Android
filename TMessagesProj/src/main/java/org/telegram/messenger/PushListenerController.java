@@ -131,7 +131,11 @@ public class PushListenerController {
                     }
                     byte[] inAuthKeyId = new byte[8];
                     buffer.readBytes(inAuthKeyId, true);
-                    if (!Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId)) {
+                    // LuxGram: every account has its own key, so it is known whose message this is even when nothing in it says so.
+                    final boolean commonKey = Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId);
+                    final int keyAccount = commonKey ? -1 : com.radolyn.ayugram.LuxPush.accountOf(inAuthKeyId);
+                    final byte[] pushKey = keyAccount < 0 ? SharedConfig.pushAuthKey : com.radolyn.ayugram.LuxPush.secret(keyAccount);
+                    if (!commonKey && keyAccount < 0) {
                         onDecryptError();
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 2 k1=%s k2=%s, key=%s", Utilities.bytesToHex(SharedConfig.pushAuthKeyId), Utilities.bytesToHex(inAuthKeyId), Utilities.bytesToHex(SharedConfig.pushAuthKey)));
@@ -142,10 +146,10 @@ public class PushListenerController {
                     byte[] messageKey = new byte[16];
                     buffer.readBytes(messageKey, true);
 
-                    MessageKeyData messageKeyData = MessageKeyData.generateMessageKeyData(SharedConfig.pushAuthKey, messageKey, true, 2);
+                    MessageKeyData messageKeyData = MessageKeyData.generateMessageKeyData(pushKey, messageKey, true, 2);
                     Utilities.aesIgeEncryption(buffer.buffer, messageKeyData.aesKey, messageKeyData.aesIv, false, false, 24, bytes.length - 24);
 
-                    byte[] messageKeyFull = Utilities.computeSHA256(SharedConfig.pushAuthKey, 88 + 8, 32, buffer.buffer, 24, buffer.buffer.limit());
+                    byte[] messageKeyFull = Utilities.computeSHA256(pushKey, 88 + 8, 32, buffer.buffer, 24, buffer.buffer.limit());
                     if (!Utilities.arraysEquals(messageKey, 0, messageKeyFull, 8)) {
                         onDecryptError();
                         if (BuildVars.LOGS_ENABLED) {
@@ -187,30 +191,35 @@ public class PushListenerController {
                     } else {
                         userIdObject = null;
                     }
-                    long accountUserId;
-                    if (userIdObject == null) {
-                        accountUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
-                    } else {
-                        if (userIdObject instanceof Long) {
-                            accountUserId = (Long) userIdObject;
-                        } else if (userIdObject instanceof Integer) {
-                            accountUserId = (Integer) userIdObject;
-                        } else if (userIdObject instanceof String) {
-                            accountUserId = Utilities.parseInt((String) userIdObject);
-                        } else {
-                            accountUserId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
-                        }
+                    // LuxGram: the number of an account does not fit into an int any more, and a message without a number
+                    // is not always for the account that is open now.
+                    long accountUserId = 0;
+                    if (userIdObject instanceof Number) {
+                        accountUserId = ((Number) userIdObject).longValue();
+                    } else if (userIdObject instanceof String) {
+                        accountUserId = Utilities.parseLong((String) userIdObject);
                     }
-                    int account = UserConfig.selectedAccount;
-                    boolean foundAccount = false;
+                    int account = -1, activated = 0, lastActivated = -1;
                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                        if (UserConfig.getInstance(a).getClientUserId() == accountUserId) {
+                        if (accountUserId != 0 && UserConfig.getInstance(a).getClientUserId() == accountUserId) {
                             account = a;
-                            foundAccount = true;
-                            break;
+                        }
+                        if (UserConfig.getInstance(a).isClientActivated()) {
+                            activated++;
+                            lastActivated = a;
                         }
                     }
-                    if (!foundAccount) {
+                    if (account < 0 && keyAccount >= 0) {
+                        account = keyAccount;
+                    }
+                    if (account < 0 && accountUserId == 0) {
+                        if (activated != 1) {
+                            onDecryptError(); // each account asks for its messages itself
+                            return;
+                        }
+                        account = lastActivated;
+                    }
+                    if (account < 0) {
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(tag + " ACCOUNT NOT FOUND");
                         }

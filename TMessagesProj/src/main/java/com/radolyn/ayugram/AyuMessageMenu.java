@@ -87,7 +87,7 @@ public final class AyuMessageMenu {
             items.add(AyuStrings.get(AyuStrings.MENU_HISTORY));
             icons.add(R.drawable.msg_recent);
         }
-        if (!deleted && !AyuConfig.sendReadPackets && !message.isOutOwner()) {
+        if (!deleted && LuxChatRules.hidesRead(message.getDialogId()) && !message.isOutOwner()) {
             options.add(OPTION_READ_UNTIL);
             items.add(AyuStrings.get(AyuStrings.MENU_READ_UNTIL));
             icons.add(R.drawable.msg_markread);

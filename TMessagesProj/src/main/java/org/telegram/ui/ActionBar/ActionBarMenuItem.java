@@ -230,6 +230,16 @@ public class ActionBarMenuItem extends FrameLayout {
 
     private float transitionOffset;
     private View showSubMenuFrom;
+    private View luxAbove;
+
+    /** Opens the menu above another view, or closes it. */
+    public void luxToggleAbove(View view) {
+        luxAbove = view;
+        if (popupLayout != null) {
+            popupLayout.setShownFromBottom(true);
+        }
+        toggleSubMenu();
+    }
     private final Theme.ResourcesProvider resourcesProvider;
     public int searchItemPaddingStart;
 
@@ -2091,6 +2101,20 @@ public class ActionBarMenuItem extends FrameLayout {
 
         if (show) {
             popupLayout.scrollToTop();
+        }
+        if (luxAbove != null && luxAbove.isAttachedToWindow()) {
+            final int[] at = new int[2];
+            luxAbove.getLocationInWindow(at);
+            final int width = popupWindow.getContentView().getMeasuredWidth(), height = popupWindow.getContentView().getMeasuredHeight();
+            final int x = Math.max(dp(4), Math.min(luxAbove.getRootView().getWidth() - width - dp(4), at[0] + (luxAbove.getWidth() - width) / 2));
+            final int y = Math.max(dp(4), at[1] - height);
+            if (show) {
+                popupWindow.showAtLocation(luxAbove, Gravity.LEFT | Gravity.TOP, x, y);
+            }
+            if (update) {
+                popupWindow.update(x, y, -1, -1);
+            }
+            return;
         }
         View fromView = showSubMenuFrom == null ? this : showSubMenuFrom;
         if (parentMenu != null) {

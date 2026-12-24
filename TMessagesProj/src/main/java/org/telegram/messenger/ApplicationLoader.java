@@ -390,6 +390,7 @@ public class ApplicationLoader extends Application {
     });
 
     public static void startPushService() {
+        com.radolyn.ayugram.LuxWatch.plan();
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         boolean enabled;
         if (preferences.contains("pushService")) {

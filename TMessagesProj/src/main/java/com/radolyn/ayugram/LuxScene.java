@@ -37,7 +37,7 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
  */
 public final class LuxScene {
 
-    public static final int GLASS = 1, WINTER = 2, SUNSET = 3, VICE = 4, MATRIX = 5;
+    public static final int GLASS = 1, WINTER = 2, SUNSET = 3, VICE = 4, MATRIX = 5, LIGHT = 6;
 
     /** The style on the screen when it has a scene; kept by {@link LuxStyle#tone}. */
     private static volatile LuxStyle.Style active;
@@ -108,6 +108,12 @@ public final class LuxScene {
         return picture;
     }
 
+    /** The picture for the chats. The soft lights of the glass leave them the wallpaper that the user has chosen. */
+    public static Bitmap wallpaper() {
+        final LuxStyle.Style style = active;
+        return style == null || style.scene == LIGHT ? null : picture();
+    }
+
     /** The part of the scene that lies under this rectangle of the screen. */
     public static void draw(Canvas canvas, float left, float top, float right, float bottom) {
         final LuxStyle.Style style = active;
@@ -124,6 +130,16 @@ public final class LuxScene {
         to.set(dx, dy, dx + bitmap.getWidth() * scale, dy + bitmap.getHeight() * scale);
         canvas.drawBitmap(bitmap, from, to, bitmapPaint);
         canvas.restore();
+    }
+
+    /** For a screen that paints its own plain background, as the profile does: the light lies on it. */
+    public static void over(Canvas canvas, int color, float right, float bottom, float alpha) {
+        if (alpha <= 0 || !isGround(color)) {
+            return;
+        }
+        bitmapPaint.setAlpha((int) (255 * Math.min(1, alpha)));
+        draw(canvas, 0, 0, right, bottom);
+        bitmapPaint.setAlpha(255);
     }
 
     /** Paints what is behind the screens of a layout and takes away the plain backgrounds that would hide it. */
@@ -199,14 +215,21 @@ public final class LuxScene {
         path.addRoundRect(rect, corners, Path.Direction.CW);
     }
 
+    /** The colour of a popup menu: the one of the style, unless the menu was made for white text and the style is light. */
+    static int menuGround(int given) {
+        final LuxStyle.Style style = active;
+        final int usual = (style == null ? Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground) : style.solid()) | 0xFF000000;
+        return Color.alpha(given) > 0x80 && LuxLiquid.isDark(given | 0xFF000000) && !LuxLiquid.isDark(usual) ? given | 0xFF000000 : usual;
+    }
+
     /** What is poured over the blurred picture behind a popup menu, and its edge. */
-    static void menu(Canvas canvas, RectF rect, float radius, float alpha, boolean blind) {
+    static void menu(Canvas canvas, RectF rect, float radius, float alpha, boolean blind, int ground) {
         final LuxStyle.Style style = active;
         if (style == null && !LuxLiquid.on()) {
             return;
         }
-        fill.setColor(Theme.multAlpha(style == null ? LuxLiquid.menu(blind)
-                : ColorUtils.setAlphaComponent(style.solid(), blind ? 0xF2 : LuxLiquid.on() ? 0x80 : 0xC4), alpha));
+        fill.setColor(Theme.multAlpha(style == null ? LuxLiquid.menu(ground, blind)
+                : ColorUtils.setAlphaComponent(ground, blind ? 0xF2 : LuxLiquid.on() ? 0x80 : 0xC4), alpha));
         canvas.drawRoundRect(rect, radius, radius, fill);
         final float width = dpf2(0.9f);
         line.set(rect);
@@ -242,6 +265,7 @@ public final class LuxScene {
             case SUNSET: sunset(canvas, paint, random, w, h); break;
             case VICE: vice(canvas, paint, random, w, h); break;
             case MATRIX: matrix(canvas, paint, random, w, h); break;
+            case LIGHT: light(canvas, paint, style, w, h); break;
         }
     }
 
@@ -273,6 +297,17 @@ public final class LuxScene {
         glow(canvas, paint, w * 1.00f, h * 0.66f, r * 0.70f, 0xCCFF8B3A);
         glow(canvas, paint, w * 0.20f, h * 0.93f, r * 0.72f, 0xD914B8C4);
         canvas.drawColor(0x3D05060F);
+    }
+
+    /** The colour of the page with a few weak lights in it, one of them in the accent of the theme. */
+    private static void light(Canvas canvas, Paint paint, LuxStyle.Style style, float w, float h) {
+        final float r = Math.max(w, h * 0.42f);
+        canvas.drawColor(style.page);
+        glow(canvas, paint, w * 0.05f, h * 0.05f, r * 0.80f, ColorUtils.setAlphaComponent(style.accent, 0x6B));
+        glow(canvas, paint, w * 1.02f, h * 0.27f, r * 0.72f, 0x528A5BFF);
+        glow(canvas, paint, w * -0.02f, h * 0.52f, r * 0.70f, 0x4214B8C4);
+        glow(canvas, paint, w * 1.00f, h * 0.76f, r * 0.76f, ColorUtils.setAlphaComponent(style.accent, 0x57));
+        glow(canvas, paint, w * 0.12f, h * 0.99f, r * 0.66f, 0x47B04BFF);
     }
 
     private static void fir(Canvas canvas, Paint paint, float x, float ground, float height) {

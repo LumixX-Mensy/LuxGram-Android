@@ -80,6 +80,29 @@ public class VideoPlayerSeekBar {
     private int horizontalPadding;
     private int smallLineColor;
 
+    /** A thick line without a knob that stands at this place of a larger view. */
+    private boolean lux;
+    private float luxX, luxY;
+
+    public void luxPlace(float x, float y) {
+        lux = true;
+        luxX = x;
+        luxY = y;
+        parentView.invalidate();
+    }
+
+    private float luxLine() {
+        return lux ? AndroidUtilities.dp(8) + (currentRadius - AndroidUtilities.dp(6)) * 1.5f : lineHeight;
+    }
+
+    private float luxMiddle() { // the name of the chapter is written under the line
+        return luxY + height / 2f - (lux && timestamps != null && !timestamps.isEmpty() ? AndroidUtilities.dp(6) * timestampsAppearing : 0);
+    }
+
+    private int luxBottom() {
+        return lux ? parentView.getHeight() : height;
+    }
+
     private int fromThumbX = 0;
     private float animateThumbProgress = 1f;
     private AnimatedFloat animateThumbLoopBackProgress;
@@ -115,7 +138,7 @@ public class VideoPlayerSeekBar {
                     if (thumbX < 0) {
                         thumbX = 0;
                     } else if (thumbX > width - thumbWidth) {
-                        thumbX = thumbWidth - width;
+                        thumbX = width - thumbWidth;
                     }
                     animatedThumbX = thumbX;
                 }
@@ -341,8 +364,8 @@ public class VideoPlayerSeekBar {
 
     public void draw(Canvas canvas, View view) {
         rect.left = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
-        rect.top = AndroidUtilities.lerp((height - lineHeight) / 2f, height - AndroidUtilities.dp(3) - smallLineHeight, transitionProgress);
-        rect.bottom = AndroidUtilities.lerp((height + lineHeight) / 2f, height - AndroidUtilities.dp(3), transitionProgress);
+        rect.top = AndroidUtilities.lerp(luxMiddle() - luxLine() / 2f, luxBottom() - AndroidUtilities.dp(3) - smallLineHeight, transitionProgress);
+        rect.bottom = AndroidUtilities.lerp(luxMiddle() + luxLine() / 2f, luxBottom() - AndroidUtilities.dp(3), transitionProgress);
 
         float thumbX = this.thumbX;
         animatedThumbX = Math.min(animatedThumbX, thumbX);
@@ -427,7 +450,7 @@ public class VideoPlayerSeekBar {
                 parentView.invalidate();
             }
         }
-        final float circleRadius = AndroidUtilities.lerp(currentRadius, 0, transitionProgress);
+        final float circleRadius = lux ? 0 : AndroidUtilities.lerp(currentRadius, 0, transitionProgress);
 
         if (loopBack > 0) {
             float wasLeft = rect.left;
@@ -472,7 +495,7 @@ public class VideoPlayerSeekBar {
     private static Path tmpPath;
 
     private void drawProgressBar(Canvas canvas, RectF rect, Paint paint) {
-        float radius = AndroidUtilities.dp(AndroidUtilities.lerp(2, 1, transitionProgress));
+        float radius = lux ? rect.height() / 2 : AndroidUtilities.dp(AndroidUtilities.lerp(2, 1, transitionProgress));
         if (timestamps == null || timestamps.isEmpty()) {
             canvas.drawRoundRect(rect, radius, radius, paint);
         } else {
@@ -638,8 +661,8 @@ public class VideoPlayerSeekBar {
         float changeT = CubicBezierInterpolator.DEFAULT.getInterpolation(timestampChangeT);
 
         canvas.save();
-        float bottom = AndroidUtilities.lerp((height + lineHeight) / 2f, height - AndroidUtilities.dp(3), transitionProgress);
-        canvas.translate(left + (right - rightPadded) * (transitionProgress), bottom + AndroidUtilities.dp(12));
+        float bottom = AndroidUtilities.lerp(luxMiddle() + luxLine() / 2f, luxBottom() - AndroidUtilities.dp(3), transitionProgress);
+        canvas.translate(left + (right - rightPadded) * (transitionProgress), bottom + AndroidUtilities.dp(lux ? 10 : 12));
         if (timestampLabel[1] != null) {
             canvas.save();
             if (timestampChangeDirection != 0) {

@@ -318,12 +318,37 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
 
 
-    // ---- LuxGram: the drop of liquid glass that goes with the finger
+    // ---- LuxGram: the mark of the chosen tab that goes with the finger, a drop of liquid glass where the glass is on
 
     private final com.radolyn.ayugram.LuxLens lens = new com.radolyn.ayugram.LuxLens(this, x -> getInterpolatedWidthByX(x, this), () -> setSkipDrawSelector(false));
+    /** A touch of the bar: none, just begun, the mark goes with the finger, a menu has opened. */
+    private static final int LUX_NONE = 0, LUX_PRESSED = 1, LUX_HELD = 2, LUX_DONE = 3;
+    private static final int LUX_LIFT_AFTER = 170;
+    private int luxState;
     private float luxDownX, luxDownY;
-    private boolean luxDragging;
-    private View luxFrom, luxOver;
+    private boolean luxMoved;
+    private View luxFrom, luxOver, luxOpened, luxWaiting;
+
+    /** Opens the page of a tab while the finger is still down. */
+    private org.telegram.messenger.Utilities.Callback<View> luxOpen;
+    /** A finger that only flies over a tab on its way to another one doesn't open it. */
+    private static final int LUX_OPEN_AFTER = 60;
+
+    public void luxOnOpen(org.telegram.messenger.Utilities.Callback<View> open) {
+        luxOpen = open;
+    }
+
+    /** The finger holds the mark: it is the finger that says which tab is chosen, not the pager that still slides. */
+    public boolean luxHeld() {
+        return luxState == LUX_HELD;
+    }
+
+    private final Runnable luxOpenNow = () -> {
+        if (luxOver != null && luxOver != luxOpened && luxOpen != null) {
+            luxOpened = luxOver;
+            luxOpen.run(luxOver);
+        }
+    };
 
     /** Another tab is about to be chosen: the drop runs to it. Call it while the old one is still chosen. */
     public void luxMove(View tab) {
@@ -337,44 +362,115 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         lens.release(getCenterX(tab));
     }
 
-    @Override
-    public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (com.radolyn.ayugram.LuxLiquid.on()) {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                luxDownX = ev.getX();
-                luxDownY = ev.getY();
-                luxDragging = false;
-            } else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && isEnabled()) {
-                final float dx = Math.abs(ev.getX() - luxDownX);
-                if (dx > android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop() && dx > Math.abs(ev.getY() - luxDownY) && luxStart(ev.getX())) {
-                    return true; // the tab under the finger is not pressed any more, and its menu does not open
-                }
-            }
-        }
-        return super.onInterceptTouchEvent(ev);
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    @Override
-    public boolean onTouchEvent(MotionEvent ev) {
-        if (!luxDragging) return super.onTouchEvent(ev);
+    /**
+     * A finger that rests on the bar takes the mark and slides over the tabs, each of them opens as soon as the finger is
+     * over it. A finger that does not move opens the menu of its tab a little later.
+     * @return true when the tabs must not get this event
+     */
+    private boolean luxTouch(MotionEvent ev) {
+        final int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        final float dx = Math.abs(ev.getX() - luxDownX), dy = Math.abs(ev.getY() - luxDownY);
         switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_MOVE: luxDrag(ev.getX()); break;
-            case MotionEvent.ACTION_UP: luxEnd(true); break;
-            case MotionEvent.ACTION_CANCEL: luxEnd(false); break;
+            case MotionEvent.ACTION_DOWN:
+                luxForget();
+                if (luxCan()) {
+                    luxDownX = ev.getX();
+                    luxDownY = ev.getY();
+                    luxMoved = false;
+                    luxState = LUX_PRESSED;
+                    postDelayed(luxLift, LUX_LIFT_AFTER);
+                }
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (luxState == LUX_PRESSED) {
+                    if (dx > slop && dx > dy) {
+                        luxMoved = true;
+                        luxTake(ev.getX());
+                    } else if (dy > slop) {
+                        luxForget();
+                    }
+                } else if (luxState == LUX_HELD) {
+                    luxMoved |= Math.max(dx, dy) > slop;
+                    if (luxMoved) {
+                        removeCallbacks(luxMenu);
+                        luxDrag(ev.getX());
+                    }
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                final int state = luxState;
+                luxForget();
+                removeCallbacks(luxOpenNow);
+                if (state == LUX_HELD) {
+                    luxEnd(ev.getActionMasked() == MotionEvent.ACTION_UP);
+                }
+                return state >= LUX_HELD;
         }
-        return true;
+        return luxState >= LUX_HELD;
     }
 
-    private boolean luxStart(float x) {
-        luxFrom = luxOver = findSelectedTab();
-        if (luxFrom == null) return false;
-        luxDragging = true;
+    private final Runnable luxLift = () -> {
+        if (luxState == LUX_PRESSED && luxCan()) {
+            luxTake(luxDownX);
+        }
+    };
+
+    private final Runnable luxMenu = () -> {
+        final View tab = findNearestVisibleChildByX(luxDownX, this);
+        if (luxState == LUX_HELD && !luxMoved && tab != null && tab.isLongClickable()) {
+            luxState = LUX_DONE;
+            luxEnd(false);
+            tab.performLongClick();
+        }
+    };
+
+    /** Telegram keeps the bar itself switched off all the time and only fades it away, so isEnabled() says nothing. */
+    private boolean luxCan() {
+        return getVisibility() == VISIBLE && getAlpha() > 0.9f;
+    }
+
+    private void luxForget() {
+        removeCallbacks(luxLift);
+        removeCallbacks(luxMenu);
+        luxState = LUX_NONE;
+    }
+
+    private void luxTake(float x) {
+        removeCallbacks(luxLift);
+        luxFrom = luxOver = luxOpened = findSelectedTab();
+        if (luxFrom == null) {
+            luxState = LUX_NONE;
+            return;
+        }
+        luxState = LUX_HELD;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+        // the tab under the finger is not pressed any more: it neither opens nor shows its menu by itself
+        final long now = android.os.SystemClock.uptimeMillis();
+        final MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, luxDownX, luxDownY, 0);
+        super.dispatchTouchEvent(cancel);
+        cancel.recycle();
+
         lens.take(getCenterX(luxFrom));
         setSkipDrawSelector(true);
         luxDrag(x);
-        return true;
+        if (luxOver == luxFrom) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        if (!luxMoved) {
+            postDelayed(luxMenu, Math.max(380, android.view.ViewConfiguration.getLongPressTimeout()));
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        final boolean held = luxState == LUX_HELD;
+        luxForget();
+        removeCallbacks(luxOpenNow);
+        if (held) {
+            luxMoved = false;
+            luxFrom = luxOpened; // the page that is open now
+            luxEnd(false);
+        }
     }
 
     private void luxDrag(float x) {
@@ -386,18 +482,28 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             setTabSelected(over, true);
             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
         }
+        if (luxOver == luxOpened) {
+            removeCallbacks(luxOpenNow);
+            luxWaiting = null;
+        } else if (luxMoved && luxOver != luxWaiting) {
+            removeCallbacks(luxOpenNow);
+            luxWaiting = luxOver;
+            postDelayed(luxOpenNow, LUX_OPEN_AFTER);
+        }
     }
 
     private void luxEnd(boolean choose) {
-        luxDragging = false;
-        final View to = choose ? luxOver : luxFrom;
+        final boolean open = luxMoved && luxOpen != null;
+        final View to = choose || open ? luxOver : luxFrom; // what the finger has opened stays open
         lens.release(getCenterX(to));
-        if (to != luxFrom) {
+        if (open) {
+            luxOpenNow.run();
+        } else if (choose) {
             to.performClick();
         } else if (luxOver != luxFrom) {
             setTabSelected(luxFrom, true);
         }
-        luxFrom = luxOver = null;
+        luxFrom = luxOver = luxOpened = luxWaiting = null;
     }
 
     private void luxDraw(Canvas canvas) {
@@ -709,8 +815,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (!com.radolyn.ayugram.LuxLiquid.on()) clickHelper.onTouchEvent(this, ev);
-        return super.dispatchTouchEvent(ev);
+        if (luxTouch(ev)) return true;
+        final boolean taken = super.dispatchTouchEvent(ev);
+        if (!taken && ev.getActionMasked() == MotionEvent.ACTION_DOWN) luxForget(); // the rest of this touch will not come here
+        return taken;
     }
 
 

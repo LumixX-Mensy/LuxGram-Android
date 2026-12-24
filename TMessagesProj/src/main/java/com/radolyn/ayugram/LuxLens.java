@@ -29,7 +29,7 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
 /**
- * The drop of liquid glass on the tab bar. At rest it is the plain mark of the chosen tab and nothing is drawn here. When
+ * The drop of liquid glass on the tab bar; without the glass the plain mark, which goes with the finger in the same way. At rest it is the plain mark of the chosen tab and nothing is drawn here. When
  * a finger drags it or another tab is chosen, it rises, runs there on a spring, gets longer with the speed and shows the
  * bar under it enlarged and bent at the edge. Between two touches it costs nothing.
  */
@@ -124,13 +124,14 @@ public final class LuxLens {
         step();
         final float up = Math.max(0, Math.min(1.15f, lift)), bright = Math.min(1, up);
         final float stretch = Math.min(0.30f, Math.abs(speed) / dp(3600));
-        final float h = (bottom - top + dp(9) * lift) * (1 - 0.32f * stretch);
-        final float w = Math.max(h, (width.at(x) + dp(12) * lift) * (1 + stretch));
+        final boolean flat = !LuxLiquid.on();
+        final float h = (bottom - top + dp(flat ? 2 : 9) * lift) * (1 - (flat ? 0.12f : 0.32f) * stretch);
+        final float w = Math.max(h, (width.at(x) + dp(flat ? 5 : 12) * lift) * (1 + stretch));
         final float y = (top + bottom) / 2;
         final int tint = ColorUtils.blendARGB(Theme.multAlpha(color, REST), 0x14FFFFFF, bright);
 
         boolean drawn = false;
-        if (Build.VERSION.SDK_INT >= 33 && !noGlass && canvas.isHardwareAccelerated()) {
+        if (Build.VERSION.SDK_INT >= 33 && !flat && !noGlass && canvas.isHardwareAccelerated()) {
             try {
                 if (glass == null) {
                     glass = new Glass();
@@ -158,8 +159,10 @@ public final class LuxLens {
             final float line = dpf2(1);
             rect.inset(line / 2, line / 2);
             edge.setStrokeWidth(line);
-            edge.setColor(ColorUtils.setAlphaComponent(Color.WHITE, (int) (0x8C * bright)));
-            canvas.drawRoundRect(rect, h / 2, h / 2, edge);
+            if (!flat) {
+                edge.setColor(ColorUtils.setAlphaComponent(Color.WHITE, (int) (0x8C * bright)));
+                canvas.drawRoundRect(rect, h / 2, h / 2, edge);
+            }
             tabs.run(canvas);
         }
 

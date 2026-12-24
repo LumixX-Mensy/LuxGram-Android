@@ -243,7 +243,7 @@ public class SpoilerEffect2 {
     }
 
     private SpoilerEffect2(int type, ViewGroup container, int width, int height) {
-        MAX_FPS = (int) AndroidUtilities.screenRefreshRate;
+        MAX_FPS = com.radolyn.ayugram.LuxRest.FPS;
         MIN_DELTA = 1.0 / MAX_FPS;
         MAX_DELTA = MIN_DELTA * 4;
 
@@ -345,7 +345,14 @@ public class SpoilerEffect2 {
         public void run() {
             init();
             long lastTime = System.nanoTime();
+            int luxDrawn = 0; // a new one is drawn a few times before it may stand still
             while (running) {
+                while (running && !paused && !resize && luxDrawn > 5 && com.radolyn.ayugram.LuxRest.resting()) {
+                    try {
+                        sleep(100);
+                    } catch (Exception ignore) {}
+                }
+                luxDrawn = resize ? 0 : luxDrawn + 1;
                 final long now = System.nanoTime();
                 double dt = (now - lastTime) / 1_000_000_000.;
                 lastTime = now;

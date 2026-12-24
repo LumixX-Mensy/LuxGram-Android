@@ -2249,7 +2249,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (messages == null || messages.isEmpty()) {
             return 0;
         }
-        if (notify && !com.radolyn.ayugram.LuxLook.notify(true)) {
+        if (notify && !com.radolyn.ayugram.LuxLook.notify(true, peer)) {
             return sendMessage(messages, peer, forwardFromMyName, hideCaption, false, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
         }
         int sendResult = 0;
@@ -4482,7 +4482,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         ArrayList<TLRPC.MessageEntity> entities = sendMessageParams.entities;
         TLRPC.ReplyMarkup replyMarkup = sendMessageParams.replyMarkup;
         HashMap<String, String> params = sendMessageParams.params;
-        boolean notify = com.radolyn.ayugram.LuxLook.notify(sendMessageParams.notify);
+        boolean notify = com.radolyn.ayugram.LuxLook.notify(sendMessageParams.notify, sendMessageParams.peer);
         int scheduleDate = sendMessageParams.scheduleDate;
         int scheduleRepeatPeriod = sendMessageParams.scheduleRepeatPeriod;
         int ttl = sendMessageParams.ttl;
@@ -12247,7 +12247,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return bitmap;
     }
 
-    private static VideoEditedInfo createCompressionSettings(String videoPath, long videoOffset) {
+    public static VideoEditedInfo createCompressionSettings(String videoPath, long videoOffset) {
         int[] params = new int[AnimatedFileInfo.PARAM_NUM_COUNT];
         AnimatedFileNative.getVideoInfo(videoPath, params, videoOffset);
 
@@ -12388,6 +12388,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         if (videoEditedInfo.resultWidth != videoEditedInfo.originalWidth) {
                             originalPath += "_" + videoEditedInfo.resultWidth;
                         }
+                    }
+                    if (isRound && videoEditedInfo.cropState != null) {
+                        originalPath += "_lux_round"; // the same video may also have been sent as it is
                     }
                     startTime = videoEditedInfo.startTime >= 0 ? videoEditedInfo.startTime : 0;
                 }

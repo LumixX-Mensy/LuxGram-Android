@@ -292,6 +292,16 @@ public class BaseFragmentSimpleGlass {
         this.capture = capture;
     }
 
+    /** LuxGram: the light behind the cards is under the glass of the header too, else there is a black strip above the page. */
+    private void luxCapture(android.graphics.Canvas canvas, android.graphics.RectF position) {
+        if (contentView != null) {
+            com.radolyn.ayugram.LuxScene.over(canvas, glassBackgroundSourceColor.getColor(), contentView.getWidth(), contentView.getHeight(), 1f);
+        }
+        if (capture != null) {
+            capture.capture(canvas, position);
+        }
+    }
+
     private void invalidate(int flags) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || glassCaptureSourceCanvas == null || !captureIgnoresBlurSetting && !GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
             return;
@@ -310,7 +320,7 @@ public class BaseFragmentSimpleGlass {
         }
 
         if (glassCaptureSourceCanvas != null) {
-            glassCaptureSourceCanvas.setCapture(capture);
+            glassCaptureSourceCanvas.setCapture(capture == null ? null : this::luxCapture);
             glassCaptureSourceCanvas.setRootView(contentView);
             glassCaptureSourceCanvas.setAllowDownsample(!glassEngine.hasScrollEdges());
             glassCaptureSourceCanvas.setOffset(glassEngine.getScrollOffsetX(), glassEngine.getScrollOffsetY());

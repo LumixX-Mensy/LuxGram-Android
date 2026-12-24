@@ -41,7 +41,6 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.messenger.utils.Choreographer60FpsContent;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.CachedStaticLayout;
 import org.telegram.ui.Cells.BaseCell;
@@ -61,7 +60,8 @@ public class SpoilerEffect extends Drawable {
     public final static int PARTICLES_PER_CHARACTER = measureParticlesPerCharacter();
     private final static float VERTICAL_PADDING_DP = 2.5f;
     private final static int RAND_REPEAT = 14;
-    private final static int FPS = 30;
+    private final static int FPS = com.radolyn.ayugram.LuxRest.FPS;
+    private final Runnable luxNext = this::invalidateSelf;
     private final static int renderDelayMs = 1000 / FPS + 1;
     public final static float[] ALPHAS = {
             0.3f, 0.6f, 1.0f
@@ -314,8 +314,9 @@ public class SpoilerEffect extends Drawable {
 
         canvas.drawRect(bounds, shaderPaint);
         if (LiteMode.isEnabled(LiteMode.FLAG_CHAT_SPOILER)) {
-            Choreographer60FpsContent.getInstance().postInvalidateDrawable(this);
-            SpoilerEffectBitmapFactory.getInstance().checkUpdate();
+            if (com.radolyn.ayugram.LuxRest.next(this, luxNext)) {
+                SpoilerEffectBitmapFactory.getInstance().checkUpdate();
+            }
         }
     }
 

@@ -337,6 +337,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
     private static final boolean FORCE_STORYBOARD_EVEN_ON_CACHED = true;
     public void open(MessageObject messageObject, VideoPlayer videoPlayer) {
         if (videoPlayer == null) return;
+        final TLRPC.Document storyboardMapDocument = findDocumentByMimeType(messageObject, "application/x-tgstoryboardmap");
         final boolean isCached;
         if (videoPlayer.getQualitiesCount() > 0) {
             VideoPlayer.VideoUri suitableUri = null;
@@ -348,26 +349,29 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
                     }
                 }
             }
+            final VideoPlayer.VideoUri smallest = suitableUri;
             if (suitableUri != null && !suitableUri.isCached()) {
                 final VideoPlayer.Quality q = videoPlayer.getCurrentQuality();
                 if (q != null) {
                     suitableUri = q.getDownloadUri();
                 }
             }
-            if (suitableUri != null && !suitableUri.isCached()) {
-                // TODO
-                close();
-                return;
-            }
             isCached = suitableUri == null || suitableUri.isCached();
-            open(messageObject, suitableUri);
+            if (isCached) {
+                open(messageObject, suitableUri);
+            } else if (storyboardMapDocument != null) {
+                // LuxGram: a video that is not downloaded has a preview too, the small pictures that came with it
+                openPictures(smallest.uri, videoPlayer.getDuration());
+            } else {
+                // and without them frames of its smallest size
+                open(messageObject, smallest);
+            }
         } else {
             final Uri uri = videoPlayer.getCurrentUri();
             isCached = uri != null && "file".equalsIgnoreCase(uri.getScheme());
             open(messageObject, uri);
         }
 
-        final TLRPC.Document storyboardMapDocument = findDocumentByMimeType(messageObject, "application/x-tgstoryboardmap");
         final long storyBoardMapDocId = (!FORCE_STORYBOARD_EVEN_ON_CACHED && isCached) || storyboardMapDocument == null ? 0 : storyboardMapDocument.id;
         if (this.storyBoardMapDocId != storyBoardMapDocId) {
             this.storyBoardMapDocId = storyBoardMapDocId;
@@ -393,6 +397,20 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
                 parseStoryBoardMap(null);
             }
         }
+    }
+
+    /** Only the small pictures, nothing of the video itself is loaded for them. */
+    private void openPictures(Uri uri, long videoDuration) {
+        if (videoDuration <= 0 || open && uri.equals(videoUri)) {
+            return;
+        }
+        close();
+        isQualities = true;
+        videoUri = uri;
+        duration = videoDuration;
+        open = true;
+        ready = true;
+        delegate.onReady();
     }
 
     private int listeningCurrentAccount = -1;

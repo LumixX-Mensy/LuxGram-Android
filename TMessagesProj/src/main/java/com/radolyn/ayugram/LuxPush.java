@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Log;
+import android.util.SparseArray;
 
 import com.google.android.gms.cloudmessaging.Rpc;
 import com.google.firebase.FirebaseApp;
@@ -17,10 +18,13 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.PushListenerController;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,7 +33,8 @@ import java.util.UUID;
  *
  * Google Play on the phone gives out an address for Web Push, the same thing a browser asks it for. Telegram sends
  * the message to that address, encrypted for the key of this phone, and Google Play wakes LuxGram up with it.
- * So there is no connection of LuxGram's own to keep open. With a real google-services.json this is not used.
+ * So there is no connection of LuxGram's own to keep open. With a real google-services.json the usual address of Google is taken.
+ * Either way Telegram accepts the address only when the key of a Google project is uploaded for this app at my.telegram.org.
  */
 public final class LuxPush {
 
@@ -52,16 +57,27 @@ public final class LuxPush {
 
     /** Whether Google's own way cannot work because the app has no project there. */
     public static boolean isNeeded() {
-        try {
-            final FirebaseApp app = FirebaseApp.initializeApp(ApplicationLoader.applicationContext);
-            return app == null || TextUtils.isEmpty(app.getOptions().getGcmSenderId()) || NO_PROJECT.equals(app.getOptions().getGcmSenderId());
-        } catch (Throwable e) {
-            return true;
+        Boolean answer = needed;
+        if (answer == null) {
+            try {
+                final FirebaseApp app = FirebaseApp.initializeApp(ApplicationLoader.applicationContext);
+                answer = app == null || TextUtils.isEmpty(app.getOptions().getGcmSenderId()) || NO_PROJECT.equals(app.getOptions().getGcmSenderId());
+            } catch (Throwable e) {
+                answer = true;
+            }
+            needed = answer;
         }
+        return answer;
     }
 
+    private static volatile Boolean needed;
+
     public static void connect() {
-        Utilities.globalQueue.postRunnable(() -> ask(0));
+        if (isNeeded()) {
+            Utilities.globalQueue.postRunnable(() -> ask(0));
+        } else {
+            PushListenerController.GooglePushListenerServiceProvider.INSTANCE.onRequestPushToken();
+        }
     }
 
     /** The user asks: the row shows how it goes now, not that it worked yesterday. */
@@ -129,10 +145,64 @@ public final class LuxPush {
         }
     }
 
-    /** What Telegram said to the address. */
-    public static void answered(String error) {
-        Log.i(TAG, error == null ? "registered at Telegram" : "Telegram refused: " + error);
-        setState(error == null ? WORKS : REFUSED, error);
+    /** What Telegram said to the address of one account. One that was refused must not hide behind another that was not. */
+    public static void answered(int account, String error) {
+        Log.i(TAG, "account " + account + (error == null ? ": registered at Telegram" : ": Telegram refused: " + error));
+        synchronized (refused) {
+            if (error == null) {
+                refused.remove(account);
+            } else {
+                refused.put(account, error);
+            }
+            for (int a = refused.size() - 1; a >= 0; a--) {
+                if (!UserConfig.getInstance(refused.keyAt(a)).isClientActivated()) refused.removeAt(a);
+            }
+            setState(refused.size() == 0 ? WORKS : REFUSED, refused.size() == 0 ? null : refused.valueAt(0));
+        }
+    }
+
+    private static final SparseArray<String> refused = new SparseArray<>();
+
+    // ---- a key of its own for each account
+
+    /** Made of the common key, so nothing more has to be kept. */
+    public static byte[] secret(int account) {
+        final byte[] common = SharedConfig.pushAuthKey;
+        final long user = UserConfig.getInstance(account).getClientUserId();
+        if (common == null || user == 0) {
+            return common;
+        }
+        try {
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            final byte[] key = new byte[256];
+            for (int part = 0; part < 8; part++) {
+                digest.update(common);
+                for (int i = 0; i < 8; i++) {
+                    digest.update((byte) (user >>> (8 * i)));
+                }
+                digest.update((byte) part);
+                System.arraycopy(digest.digest(), 0, key, part * 32, 32);
+            }
+            return key;
+        } catch (GeneralSecurityException e) {
+            return common;
+        }
+    }
+
+    /** @return the account whose key a message was locked with, -1 when it is none of them */
+    public static int accountOf(byte[] keyId) {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.getInstance(a).isClientActivated()) continue;
+            final byte[] key = secret(a);
+            if (key == null) continue;
+            final byte[] hash = Utilities.computeSHA1(key);
+            boolean same = true;
+            for (int i = 0; i < 8; i++) {
+                same &= hash[hash.length - 8 + i] == keyId[i];
+            }
+            if (same) return a;
+        }
+        return -1;
     }
 
     private static synchronized String channel() {
@@ -162,11 +232,13 @@ public final class LuxPush {
     public static boolean receive(RemoteMessage message) {
         final byte[] body = message.getRawData();
         final Map<String, String> headers = message.getData();
-        if (body == null && !headers.containsKey("crypto-key") && !headers.containsKey("content-encoding")) {
-            return false;
-        }
         final long now = System.currentTimeMillis(), sent = message.getSentTime();
         store().edit().putLong("last", now).putInt("count", store().getInt("count", 0) + 1).apply();
+        if (body == null && !headers.containsKey("crypto-key") && !headers.containsKey("content-encoding")) {
+            Log.i(TAG, "message of Google's usual way, priority " + message.getOriginalPriority() + " -> " + message.getPriority()
+                    + (sent > 0 ? ", on the way " + (now - sent) + " ms" : ""));
+            return false;
+        }
         String text = null;
         try {
             final byte[] plain = keys().decrypt(body == null ? new byte[0] : body,
@@ -187,13 +259,15 @@ public final class LuxPush {
 
     // ---- the row in the settings
 
-    private static boolean works() {
+    static boolean works() {
         return store().getInt("state", OFF) == WORKS;
     }
 
     private static void setState(int state, String why) {
+        final boolean worked = works();
         store().edit().putInt("state", state).putString("why", why).apply();
         AndroidUtilities.runOnUIThread(() -> {
+            if (worked != works()) LuxWatch.plan(); // with Google's way LuxGram does not have to look itself, and the other way round
             if (listener != null) listener.run();
         });
     }
@@ -220,8 +294,11 @@ public final class LuxPush {
                 return t("Not connected: Google Play did not give an address. Tap to try again.",
                         "Не подключены: Google Play не дал адрес. Нажми, чтобы попробовать ещё раз.") + reason(why);
             case REFUSED:
-                return t("Not connected: Telegram refused the address. Tap to try again.",
-                        "Не подключены: Telegram не принял адрес. Нажми, чтобы попробовать ещё раз.") + reason(why);
+                return (UserConfig.getActivatedAccountsCount() > 1
+                        ? t("Not connected for all accounts: Telegram refused the address. Tap to try again.",
+                        "Подключены не для всех аккаунтов: Telegram не принял адрес. Нажми, чтобы попробовать ещё раз.")
+                        : t("Not connected: Telegram refused the address. Tap to try again.",
+                        "Не подключены: Telegram не принял адрес. Нажми, чтобы попробовать ещё раз.")) + reason(why);
             default:
                 return isNeeded()
                         ? t("Not connected yet. Tap to connect.", "Ещё не подключены. Нажми, чтобы подключить.")

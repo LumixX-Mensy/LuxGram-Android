@@ -69,9 +69,12 @@ public final class LuxStyle {
             return this;
         }
 
+        /** the colour of a card in the theme, for {@link #light}; 0: it comes from the page and the card */
+        int plain;
+
         /** What a card looks like where it can't be see-through. */
         int solid() {
-            return ColorUtils.compositeColors(card, page);
+            return plain != 0 ? plain : ColorUtils.compositeColors(card, page);
         }
 
         public String name() {
@@ -203,7 +206,7 @@ public final class LuxStyle {
         final int index = prefs().getInt(CURRENT, -1);
         final Style style = index < 0 || index >= STYLES.length ? null : STYLES[index];
         if (style == null || style.accent == 0 || !style.base.equals(theme.name) || theme.currentAccentId != ownAccent(theme.name)) {
-            LuxScene.set(null);
+            LuxScene.set(light(theme, colors, defaults));
             return;
         }
         final float[] hsv = new float[3];
@@ -232,6 +235,33 @@ public final class LuxStyle {
         colors.put(Theme.key_chat_inBubble, bubble);
         colors.put(Theme.key_chat_inBubbleSelected, ColorUtils.blendARGB(bubble, style.accent, 0.22f));
         LuxScene.set(style);
+    }
+
+    private static Style light;
+
+    /**
+     * Liquid glass over a dark theme that has no scene of its own: the colours stay, but soft lights lie behind the screens
+     * and shine through the cards and the buttons a little. Black behind a glass is nothing but black.
+     */
+    private static Style light(Theme.ThemeInfo theme, SparseIntArray colors, int[] defaults) {
+        if (!ExtraOption.LIQUID_GLASS.on || !theme.isDark()) {
+            return null;
+        }
+        final int page = colors.get(Theme.key_windowBackgroundGray, defaults[Theme.key_windowBackgroundGray]) | 0xFF000000;
+        final int plain = colors.get(Theme.key_windowBackgroundWhite, defaults[Theme.key_windowBackgroundWhite]) | 0xFF000000;
+        final int accent = colors.get(Theme.key_featuredStickers_addButton, defaults[Theme.key_featuredStickers_addButton]) | 0xFF000000;
+        if (luma(plain) > 128) {
+            return null;
+        }
+        colors.put(Theme.key_actionBarDefault, plain);
+        if (light == null || light.page != page || light.plain != plain || light.accent != accent) { // the same one keeps its picture
+            final Style style = new Style("", "", theme.name, 0, 0, 0, page)
+                    .scene(LuxScene.LIGHT, page, ColorUtils.setAlphaComponent(ColorUtils.blendARGB(plain, 0xFFFFFFFF, 0.05f), 0x9C), 0x66FFFFFF, 0);
+            style.plain = plain;
+            style.accent = accent;
+            light = style;
+        }
+        return light;
     }
 
     private static float luma(int color) {

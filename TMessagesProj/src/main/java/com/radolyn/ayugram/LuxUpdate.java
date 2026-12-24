@@ -321,11 +321,13 @@ public final class LuxUpdate {
         if (file == null || activity == null) {
             return;
         }
-        try {
-            AndroidUtilities.openForView(file, file.getName(), "application/vnd.android.package-archive", activity, null, false);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+        LuxInstall.start(activity, file, () -> {
+            try {
+                AndroidUtilities.openForView(file, file.getName(), "application/vnd.android.package-archive", activity, null, false);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
     }
 
     private static final class Download extends Thread {

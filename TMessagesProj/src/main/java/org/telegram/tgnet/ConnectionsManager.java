@@ -257,6 +257,8 @@ public class ConnectionsManager extends BaseController {
         if (systemVersion.trim().length() == 0) {
             systemVersion = "SDK Unknown";
         }
+        deviceModel = com.radolyn.ayugram.LuxDevice.name(deviceModel);
+        systemVersion = com.radolyn.ayugram.LuxDevice.system(systemVersion);
         getUserConfig().loadConfig();
         String pushString = getRegId();
         String fingerprint = AndroidUtilities.getCertificateSHA256Fingerprint();

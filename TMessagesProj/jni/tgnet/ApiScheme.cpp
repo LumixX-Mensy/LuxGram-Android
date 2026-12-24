@@ -351,8 +351,13 @@ TLObject *TL_account_registerDevice::deserializeResponse(NativeByteBuffer *strea
 
 void TL_account_registerDevice::serializeToStream(NativeByteBuffer *stream) {
     stream->writeInt32(constructor);
+    stream->writeInt32(1); // LuxGram: no_muted, a muted chat does not wake the phone up
     stream->writeInt32(token_type);
     stream->writeString(token);
+    stream->writeBool(false);
+    stream->writeString("");
+    stream->writeInt32(0x1cb5c415);
+    stream->writeInt32(0);
 }
 
 TL_restrictionReason *TL_restrictionReason::TLdeserialize(NativeByteBuffer *stream, uint32_t constructor, int32_t instanceNum, bool &error) {

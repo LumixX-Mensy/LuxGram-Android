@@ -251,6 +251,18 @@ public class ViewPagerFixed extends FrameLayout {
         return manualScrolling != null && manualScrolling.isRunning();
     }
 
+    /** LuxGram: how far the page that slides by itself has come, 1 when nothing slides. */
+    public float luxScrolled() {
+        return manualScrolling == null ? 1f : currentProgress;
+    }
+
+    /** LuxGram: the page that slides by itself is there at once. */
+    public void luxEndScroll() {
+        if (manualScrolling != null) {
+            manualScrolling.cancel();
+        }
+    }
+
     private ValueAnimator manualScrolling;
     public boolean scrollToPosition(int page) {
         if (page == currentPosition || (manualScrolling != null && nextPosition == page)) {

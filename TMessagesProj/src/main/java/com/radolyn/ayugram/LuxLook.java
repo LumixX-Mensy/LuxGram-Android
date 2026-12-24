@@ -159,9 +159,11 @@ public final class LuxLook {
         return ExtraOption.MENTION_COMMA.on ? ", " : " ";
     }
 
-    public static boolean notify(boolean notify) {
+    public static boolean notify(boolean notify, long dialogId) {
         switch (LuxChoice.SILENT.value) {
-            case 1: return notify && !AyuConfig.isGhostModeActive();
+            case 1:
+                final int own = LuxChatRules.ghost(dialogId);
+                return notify && !(own == LuxChatRules.COMMON ? AyuConfig.isGhostModeActive() : own == LuxChatRules.ALWAYS);
             case 2: return false;
             default: return notify;
         }
@@ -193,7 +195,8 @@ public final class LuxLook {
      * @return true when the question is on the screen: `open` is called after the answer
      */
     public static boolean askBeforeStories(Context context, int account, ArrayList<Long> peers, Runnable open) {
-        if (!ExtraOption.STORIES_ASK.on || !AyuConfig.sendReadStories) {
+        if (!ExtraOption.STORIES_ASK.on || !AyuConfig.sendReadStories
+                || peers != null && peers.size() == 1 && LuxChatRules.ghost(peers.get(0)) != LuxChatRules.COMMON) { // decided for this person already
             return false;
         }
         if (storiesConfirmed) {

@@ -382,11 +382,14 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
 
-        int width = AndroidUtilities.dp(31);
+        // LuxGram: a drop in a tube, where the glass is on
+        final boolean glass = com.radolyn.ayugram.LuxLiquid.on() && getMeasuredWidth() >= AndroidUtilities.dp(com.radolyn.ayugram.LuxLiquid.SWITCH_WIDTH) && getMeasuredHeight() >= AndroidUtilities.dp(com.radolyn.ayugram.LuxLiquid.SWITCH_HEIGHT);
+        int width = AndroidUtilities.dp(glass ? com.radolyn.ayugram.LuxLiquid.SWITCH_WIDTH : 31);
         int thumb = AndroidUtilities.dp(20);
         int x = (getMeasuredWidth() - width) / 2;
         float y = (getMeasuredHeight() - AndroidUtilities.dpf2(14)) / 2;
-        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
+        final float glassInset = AndroidUtilities.dpf2(2 + com.radolyn.ayugram.LuxLiquid.SWITCH_KNOB / 2);
+        int tx = glass ? (int) (x + glassInset + (width - 2 * glassInset) * progress) : x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
         int ty = getMeasuredHeight() / 2;
 
 
@@ -450,9 +453,15 @@ public class Switch extends View implements Theme.Colorable {
             paint.setColor(color);
             paint2.setColor(color);
 
-            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            if (glass) {
+                final float half = AndroidUtilities.dpf2(com.radolyn.ayugram.LuxLiquid.SWITCH_HEIGHT) / 2;
+                rectF.set(x, ty - half, x + width, ty + half);
+                canvasToDraw.drawRoundRect(rectF, half, half, paint);
+            } else {
+                rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
+                canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
+                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            }
 
             if (a == 0 && rippleDrawable != null) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
@@ -499,7 +508,11 @@ public class Switch extends View implements Theme.Colorable {
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            if (glass) {
+                com.radolyn.ayugram.LuxLiquid.knob(canvasToDraw, tx, ty, progress);
+            } else {
+                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            }
 
             if (a == 0) {
                 if (iconDrawable != null) {

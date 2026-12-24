@@ -148,9 +148,32 @@ public class ProfileActionsView extends View {
         invalidate();
     }
 
+    /** LuxGram: a shining rim around the glass of the buttons. */
+    private final org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider luxRim = new org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider() {
+        @Override
+        public int getShadowColor() {
+            return 0;
+        }
+
+        @Override
+        public int getBackgroundColor() {
+            return 0;
+        }
+
+        @Override
+        public int getStrokeColorTop() {
+            return !com.radolyn.ayugram.LuxLiquid.on() ? 0 : parentExpanded < 0.5f && isButtonColorLight() ? 0x12000000 : 0x7AFFFFFF;
+        }
+
+        @Override
+        public int getStrokeColorBottom() {
+            return !com.radolyn.ayugram.LuxLiquid.on() ? 0 : parentExpanded < 0.5f && isButtonColorLight() ? 0x29000000 : 0x33FFFFFF;
+        }
+    };
+
     private void drawGlass(Canvas canvas, RectF rect, float radius, float alpha) {
         if (glassUsed == glass.size()) {
-            glass.add(glassFactory.create(this, ProfileButtonsGlass.NO_COLORS).setRadius(radius));
+            glass.add(glassFactory.create(this, luxRim).setRadius(radius));
         }
         final BlurredBackgroundDrawable drawable = glass.get(glassUsed++);
         drawable.setBounds((int) rect.left, (int) rect.top, (int) Math.ceil(rect.right), (int) Math.ceil(rect.bottom));

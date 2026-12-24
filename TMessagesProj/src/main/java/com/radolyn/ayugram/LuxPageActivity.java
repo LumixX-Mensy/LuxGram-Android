@@ -83,6 +83,9 @@ public class LuxPageActivity extends LuxFragment {
     private static final int ROW_UPDATE_AUTO = 54;
     private static final int ROW_CHANNEL_TAB = 55;
     private static final int ROW_PUSH = 56;
+    private static final int ROW_DEVICE = 57;
+    private static final int ROW_SYSTEM = 58;
+    private static final int ROW_MOTION = 59;
     private static final int ROW_TABS_SETUP = 60;
     private static final int ROW_STYLE_PAGE = 61;
     private static final int ROW_MENU_PAGE = 62;
@@ -186,9 +189,9 @@ public class LuxPageActivity extends LuxFragment {
                 break;
             case MEDIA:
                 preview = own(new LuxPreview.Sending(context, resources));
-                seek = own(tiles(context, LuxChoice.SEEK, t("How far a double tap on the edge of a video moves it.",
-                        "На сколько перескочит видео, если дважды нажать у его края."), 4)
-                        .fill(null, new String[]{"5", "10", "15", "30"}, LuxChoice.SEEK.names(), null, pick(LuxChoice.SEEK)));
+                seek = own(tiles(context, LuxChoice.SEEK, t("How far the round buttons under a video and a double tap on its edge move it. The gear under a video has the same.",
+                        "На сколько перескочит видео от круглых кнопок под ним и от двойного нажатия у края. То же самое есть в шестерёнке под видео."), 5)
+                        .fill(null, new String[]{"5", "10", "15", "30", "60"}, LuxChoice.SEEK.names(), null, pick(LuxChoice.SEEK)));
                 voices = own(tiles(context, LuxChoice.VOICE, t("For voice messages and video messages. The other person hears an artificial voice that speaks your words. The same choice is next to the microphone while you record.",
                         "Для голосовых и кружков. Собеседник услышит искусственный голос, который говорит твои слова. Тот же выбор есть рядом с микрофоном во время записи."), 3)
                         .fill(LuxVoices.icons(), null, LuxChoice.VOICE.names(), null, pick(LuxChoice.VOICE)));
@@ -359,12 +362,19 @@ public class LuxPageActivity extends LuxFragment {
         info(items, "The sign works through an invisible mark at the end of your name and bio. For your contacts it is found in the bio, after the chat or the profile was opened.",
                 "Значок держится на невидимой метке в конце имени и раздела «О себе». У твоих контактов он находится по разделу «О себе», после того как открыт чат или профиль.");
 
+        header(items, "In the list of devices", "В списке устройств");
+        items.add(LuxRow.value(ROW_DEVICE, R.drawable.msg_contacts, t("Phone", "Телефон"), null, device(LuxDevice.NAME)));
+        items.add(LuxRow.value(ROW_SYSTEM, 0, t("System", "Система"), null, device(LuxDevice.SYSTEM)));
+        info(items, "Telegram shows these names in âDevicesâ, in this account and nowhere else. They change after LuxGram is closed and opened again.",
+                "Под этими названиями телефон виден в разделе «Устройства» твоего аккаунта, больше нигде. Поменяются, когда закроешь и снова откроешь LuxGram.");
+
         header(items, "Numbers and time", "Числа и время");
         options(items, ExtraOption.EXACT_NUMBERS, ExtraOption.SECONDS);
         gap(items);
 
         header(items, "Notifications and archive", "Уведомления и архив");
-        items.add(LuxRow.value(ROW_PUSH, R.drawable.msg_notifications, t("Messages while LuxGram is closed", "Сообщения, когда LuxGram закрыт"), LuxPush.text(), null));
+        options(items, ExtraOption.WATCH);
+        items.add(LuxRow.value(ROW_PUSH, R.drawable.msg_info, t("How messages come now", "Как сейчас приходят сообщения"), LuxWatch.text(), null));
         options(items, ExtraOption.NOTIFY_NOW, ExtraOption.HIDE_ARCHIVE, ExtraOption.KEEP_ARCHIVED);
         gap(items);
 
@@ -390,6 +400,10 @@ public class LuxPageActivity extends LuxFragment {
 
         header(items, "Main screen", "Главный экран");
         options(items, ExtraOption.HIDE_STORIES, ExtraOption.HIDE_WRITE_BUTTON, ExtraOption.SNOW);
+        items.add(LuxRow.value(ROW_MOTION, R.drawable.msg_theme, LuxChoice.MOTION.title(),
+                t("Lights, petals or a neon frame over the whole app. It rests when the screen isn't touched for 45 seconds, and when the battery is low or the phone is hot.",
+                        "Огни, лепестки или неоновая рамка поверх всего приложения. Замирает, если 45 секунд не трогать экран, а также при слабой батарее и нагреве."),
+                LuxChoice.MOTION.name(LuxChoice.MOTION.value)));
         gap(items);
 
         header(items, "Style", "Стиль");
@@ -407,6 +421,8 @@ public class LuxPageActivity extends LuxFragment {
                         AndroidUtilities.runOnUIThread(repaintGlass, 300);
                     }));
         }
+        options(items, ExtraOption.SLEIGH);
+        options(items, ExtraOption.COOL_DOWN);
         gap(items);
 
         header(items, "Bottom tabs", "Нижние вкладки");
@@ -643,13 +659,16 @@ public class LuxPageActivity extends LuxFragment {
             case ROW_FILTERS_CASE: AyuConfig.setRegexFiltersCaseInsensitive(!AyuConfig.regexFiltersCaseInsensitive); break;
             case ROW_FILTERS_EDIT: editFilters(); return;
             case ROW_TABS_SETUP: presentFragment(new org.telegram.ui.FiltersSetupActivity()); return;
+            case ROW_DEVICE: editDevice(LuxDevice.NAME); return;
+            case ROW_SYSTEM: editDevice(LuxDevice.SYSTEM); return;
+            case ROW_MOTION: chooseMotion(); return;
             case ROW_STYLE_PAGE: presentFragment(new LuxPageActivity(STYLE)); return;
             case ROW_MENU_PAGE: presentFragment(new LuxPageActivity(MENU)); return;
             case ROW_MENU_ALL: LuxMenu.showAll(); menu.update(); break;
             case ROW_BOTTOM_TABS: presentFragment(new LuxPageActivity(TABS)); return;
             case ROW_BADGE: turnBadge(); return;
             case ROW_BOTTOM_TABS_RESET: LuxTabs.reset(); tabs.update(); break;
-            case ROW_EXPORT: share(); return;
+            case ROW_EXPORT: share(null); return;
             case ROW_IMPORT: chooseFile(false); return;
             case ROW_RESET: confirmReset(); return;
             case ROW_UPDATE: checkUpdate(); return;
@@ -691,7 +710,19 @@ public class LuxPageActivity extends LuxFragment {
                 break;
             case LIQUID_GLASS:
                 LuxLiquid.sync(LuxScene.glass());
+                Theme.refreshThemeColors(); // the lights behind the screens come and go with the glass
                 repaintGlass.run();
+                break;
+            case WATCH:
+                LuxWatch.plan();
+                break;
+            case SLEIGH: // it shows itself at once
+                if (option.on && getParentActivity() instanceof org.telegram.ui.LaunchActivity) {
+                    ((org.telegram.ui.LaunchActivity) getParentActivity()).luxSleigh(() -> {});
+                }
+                break;
+            case COOL_DOWN:
+                LuxHeat.refresh();
                 break;
             case SYSTEM_FONT:
                 AndroidUtilities.resetBoldTypeface();
@@ -715,6 +746,52 @@ public class LuxPageActivity extends LuxFragment {
 
     private void refreshLists() {
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_AVATAR);
+    }
+
+    private void chooseMotion() {
+        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(LuxChoice.MOTION.title());
+        builder.setItems(LuxChoice.MOTION.names(), (dialog, which) -> {
+            LuxChoice.MOTION.set(which);
+            changed();
+        });
+        showDialog(builder.create());
+    }
+
+    private static String device(String key) {
+        final String own = LuxDevice.own(key);
+        return TextUtils.isEmpty(own) ? t("as it is", "как есть") : own;
+    }
+
+    private void editDevice(String key) {
+        final EditTextBoldCursor input = new EditTextBoldCursor(getParentActivity());
+        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint, getResourceProvider()));
+        input.setHint(LuxDevice.real(key));
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(LuxDevice.LONGEST)});
+        input.setBackground(null);
+        input.setText(LuxDevice.own(key));
+        input.setSelection(input.length());
+        final FrameLayout container = new FrameLayout(getParentActivity());
+        container.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 24, 6, 24, 6));
+        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(LuxDevice.NAME.equals(key) ? t("Phone", "Телефон") : t("System", "Система"));
+        builder.setMessage(t("An empty field brings back the real one.", "Пустое поле вернёт настоящее."));
+        builder.setView(container);
+        builder.setPositiveButton(LocaleController.getString(R.string.Save), (dialog, which) -> {
+            LuxDevice.set(key, input.getText().toString());
+            AndroidUtilities.hideKeyboard(input);
+            changed();
+        });
+        builder.setNeutralButton(t("Save and restart", "Сохранить и перезапустить"), (dialog, which) -> {
+            LuxDevice.set(key, input.getText().toString());
+            LuxBackup.restart(getParentActivity());
+        });
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showDialog(builder.create());
     }
 
     private void confirmClear() {
@@ -765,16 +842,17 @@ public class LuxPageActivity extends LuxFragment {
     }
 
     /** To a chat or to the phone. */
-    private void share() {
+    private void share(String password) {
         final Context context = getParentActivity();
         if (context == null) return;
+        sealWith = password;
         final BottomSheet sheet = new BottomSheet(context, false, getResourceProvider());
         final LinearLayout list = new LinearLayout(context);
         list.setOrientation(LinearLayout.VERTICAL);
         final TextView title = LuxRow.text(context, 20);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
-        title.setText(t("Settings of LuxGram", "Настройки LuxGram"));
+        title.setText(password == null ? t("Settings of LuxGram", "Настройки LuxGram") : t("Settings of LuxGram, with a password", "Настройки LuxGram под паролем"));
         list.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 18, 18, 8));
         final int words = AyuConfig.getRegexFilters().size();
         list.addView(LuxRow.view(context, getResourceProvider(), R.drawable.msg_share, t("Send in LuxGram", "Отправить в LuxGram"),
@@ -788,13 +866,31 @@ public class LuxPageActivity extends LuxFragment {
                 t("Choose a folder for the file.", "Выбери папку, в которой будет лежать файл."), () -> {
                     sheet.dismiss();
                     chooseFile(true);
-                }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+                }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, password == null ? 0 : 8));
+        if (password == null) {
+            list.addView(LuxRow.view(context, getResourceProvider(), R.drawable.msg_pin_code, t("Close the file with a password", "Закрыть файл паролем"),
+                    t("Without the password nobody can look into it. It can't be restored.", "Без пароля никто не посмотрит, что внутри. Восстановить его нельзя."), () -> {
+                        sheet.dismiss();
+                        LuxPassword.create(getParentActivity(), getResourceProvider(), t("Password of the file", "Пароль файла"),
+                                t("It will be needed to restore the settings.", "Он понадобится, чтобы восстановить настройки."), this::share);
+                    }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+        }
         sheet.setCustomView(list);
         showDialog(sheet);
     }
 
+    /** What the file with the settings is closed with, null when it is open. */
+    private String sealWith;
+
     private void sendToChat() {
-        final File file = LuxBackup.saveToSend();
+        final String password = sealWith;
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            final File file = LuxBackup.saveToSend(password);
+            AndroidUtilities.runOnUIThread(() -> sendToChat(file));
+        });
+    }
+
+    private void sendToChat(File file) {
         if (file == null || getParentActivity() == null) {
             BulletinFactory.of(this).createErrorBulletin(t("Could not write the file", "Не получилось записать файл")).show();
             return;
@@ -831,11 +927,18 @@ public class LuxPageActivity extends LuxFragment {
             return;
         }
         if (requestCode == REQUEST_EXPORT) {
-            if (LuxBackup.save(data.getData())) {
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.done, t("Settings are saved", "Настройки сохранены")).show();
-            } else {
-                BulletinFactory.of(this).createErrorBulletin(t("Could not write the file", "Не получилось записать файл")).show();
-            }
+            final String password = sealWith;
+            final android.net.Uri uri = data.getData();
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                final boolean saved = LuxBackup.save(uri, password);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (saved) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.done, t("Settings are saved", "Настройки сохранены")).show();
+                    } else {
+                        BulletinFactory.of(this).createErrorBulletin(t("Could not write the file", "Не получилось записать файл")).show();
+                    }
+                });
+            });
         } else if (!LuxBackup.offer(data.getData(), getParentActivity(), getResourceProvider())) {
             BulletinFactory.of(this).createErrorBulletin(t("This is not a settings file of LuxGram", "Это не файл настроек LuxGram")).show();
         }

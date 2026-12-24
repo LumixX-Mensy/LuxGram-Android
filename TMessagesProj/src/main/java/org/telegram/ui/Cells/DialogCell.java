@@ -1617,6 +1617,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 draftVoice = false;
             }
 
+            final boolean luxClosed = !isFolderCell() && currentDialogFolderId == 0 && com.radolyn.ayugram.LuxChatRules.hasPassword(currentDialogId); // LuxGram: nothing of what is in it
             if (isForumCell()) {
                 draftMessage = null;
                 draftVoice = false;
@@ -1640,11 +1641,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     spannableStringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_chats_name, resourcesProvider), 0, Math.min(spannableStringBuilder.length(), messageNameString.length() + 1), 0);
                     buttonString = spannableStringBuilder;
                 }
+                if (luxClosed) {
+                    buttonString = com.radolyn.ayugram.LuxChatRules.covered();
+                    thumbsCount = 0;
+                }
                 currentMessagePaint = Theme.dialogs_messagePaint[paintIndex];
-            } else if (!TextUtils.isEmpty(customMessage)) {
+            } else if (luxClosed || !TextUtils.isEmpty(customMessage)) {
                 draftMessage = null;
                 draftVoice = false;
-                messageString = customMessage;
+                messageString = luxClosed ? com.radolyn.ayugram.LuxChatRules.covered() : customMessage;
                 timeString = "";
                 currentMessagePaint = Theme.dialogs_messagePaint[paintIndex];
             } else {
@@ -2127,7 +2132,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
             }
 
-            if (!drawForwardIcon && !isFolderCell() && !isForumCell() && !isDialogFolder() && draftMessage == null && message != null && message.messageOwner != null && message.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
+            if (!luxClosed && !drawForwardIcon && !isFolderCell() && !isForumCell() && !isDialogFolder() && draftMessage == null && message != null && message.messageOwner != null && message.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
                 drawGiftIcon = true;
                 SpannableStringBuilder builder = new SpannableStringBuilder(messageString);
                 builder.insert(0, "d ");
@@ -6331,6 +6336,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (f[4] > 0) {
                     readHash |= (1 << 22);
                 }
+            }
+
+            if (com.radolyn.ayugram.LuxChatRules.hasPassword(currentDialogId)) {
+                readHash ^= 1L << 61;
             }
 
             if (!isForumCell() && (isDialogCell || isTopic)) {

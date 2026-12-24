@@ -384,6 +384,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         for (int i = 0; i < tabs.length; i++) {
             final int index = i;
             tabs[index].setOnClickListener(v -> {
+                if (index == INDEX_PROFILE && luxProfileTap()) {
+                    return;
+                }
                 if (viewPager.isManualScrolling() || viewPager.isTouch()) {
                     return;
                 }
@@ -408,6 +411,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
             tabsView.addView(tabs[index]);
         }
+        tabsView.luxOnOpen(this::luxOpenTab);
         checkUi_optionalTabsVisible(false);
 
         selectTab(viewPager.getCurrentPosition(), false);
@@ -482,22 +486,76 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putBoolean("needFinishFragment", false);
             presentFragment(new CallLogActivity(args));
         });
-        addTabItems(o, INDEX_CONTACTS);
+        addTabItems(o);
         showTabMenu(o);
         return true;
     }
 
-    /** LuxGram: hold any tab to take it away or to arrange all of them. */
-    private void addTabItems(ItemOptions o, int index) {
+    /** LuxGram: the tab whose page is to open while the finger still slides over the bar, HIDDEN for none. */
+    private int luxWanted = HIDDEN;
+    private final Runnable luxGo = this::luxGo;
+
+    private void luxOpenTab(View tab) {
+        for (int index = 0; index < tabs.length; index++) {
+            if (tabs[index] == tab) {
+                luxWanted = index;
+                luxGo();
+                return;
+            }
+        }
+    }
+
+    /** One page after another: the next one starts when the one that slides has nearly arrived, so nothing jumps. */
+    private void luxGo() {
+        AndroidUtilities.cancelRunOnUIThread(luxGo);
+        final int position = luxWanted == HIDDEN || viewPager == null || fragmentView == null ? HIDDEN : indexToPosition(luxWanted);
+        if (position == HIDDEN || viewPager.isTouch()) {
+            luxWanted = HIDDEN;
+            return;
+        }
+        if (viewPager.isManualScrolling()) {
+            if (viewPager.getNextPosition() == position) {
+                luxWanted = HIDDEN;
+                return;
+            }
+            if (viewPager.luxScrolled() < 0.96f) {
+                return; // onViewPagerTabAnimationUpdate() comes back here
+            }
+            viewPager.luxEndScroll();
+            AndroidUtilities.cancelRunOnUIThread(luxGo);
+        }
+        luxWanted = HIDDEN;
+        if (!tabsView.luxHeld()) {
+            selectTab(position, true);
+        }
+        viewPager.scrollToPosition(position);
+    }
+
+    private long luxProfileTap;
+
+    /** LuxGram: two quick taps on the profile go to the next account. */
+    private boolean luxProfileTap() {
+        final long now = android.os.SystemClock.elapsedRealtime();
+        final boolean second = now - luxProfileTap < 350;
+        luxProfileTap = second ? 0 : now;
+        if (!second || LaunchActivity.instance == null) {
+            return false;
+        }
+        final int next = com.radolyn.ayugram.LuxTabs.nextAccount(currentAccount);
+        if (next < 0) {
+            return false;
+        }
+        LaunchActivity.instance.luxSwitchToAccount(next);
+        return true;
+    }
+
+    /** LuxGram: hold any tab to arrange all of them. */
+    private void addTabItems(ItemOptions o) {
         if (o.getItemsCount() > 0) {
             o.addGap();
         }
         o.add(R.drawable.tabs_reorder, com.radolyn.ayugram.AyuStrings.get(com.radolyn.ayugram.AyuStrings.TABS_SET_UP),
             () -> presentFragment(new com.radolyn.ayugram.LuxPageActivity(com.radolyn.ayugram.LuxPageActivity.TABS)));
-        if (index != INDEX_CHATS) {
-            o.add(R.drawable.msg_archive_hide, com.radolyn.ayugram.AyuStrings.get(com.radolyn.ayugram.AyuStrings.TAB_HIDE),
-                () -> com.radolyn.ayugram.LuxTabs.hide(this, currentAccount, index));
-        }
     }
 
     private void showTabMenu(ItemOptions o) {
@@ -513,7 +571,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (getContext() == null || getParentActivity() == null) return false;
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
         o.add(R.drawable.lux_settings_ghost, com.radolyn.ayugram.AyuStrings.get(com.radolyn.ayugram.AyuStrings.LUX_SETTINGS), () -> presentFragment(new com.radolyn.ayugram.AyuSettingsActivity()));
-        addTabItems(o, INDEX_SETTINGS);
+        addTabItems(o);
         showTabMenu(o);
         return true;
     }
@@ -522,7 +580,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (getContext() == null || getParentActivity() == null) return false;
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
         o.add(R.drawable.msg_settings, getString(R.string.NewsSettings), this::openNewsSettings);
-        addTabItems(o, INDEX_NEWS);
+        addTabItems(o);
         showTabMenu(o);
         return true;
     }
@@ -543,7 +601,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (getContext() == null || getParentActivity() == null) return false;
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
         o.add(R.drawable.menu_call_create, getString(R.string.GroupCallCreate2), () -> CallLogActivity.openCreateCall(this));
-        addTabItems(o, INDEX_CALLS);
+        addTabItems(o);
         showTabMenu(o);
         return true;
     }
@@ -555,7 +613,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
 
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
-        addTabItems(o, INDEX_CHATS);
+        addTabItems(o);
         if (filters != null && filters.size() > 1) o.addGap();
         for (int i = 0; filters != null && filters.size() > 1 && i < filters.size(); i++) {
             final MessagesController.DialogFilter folder = filters.get(i);
@@ -750,14 +808,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     if (currentAccount == account) return;
                     o.dismiss();
                     if (LaunchActivity.instance != null) {
-                        LaunchActivity.instance.switchToAccount(account, true);
+                        LaunchActivity.instance.luxSwitchToAccount(account);
                     }
                 });
                 o.addView(btn, LayoutHelper.createLinear(230, 48));
             }
         }
 
-        addTabItems(o, INDEX_PROFILE);
+        addTabItems(o);
         showTabMenu(o);
 
         HintsController.Hint.AccountSwitchHint.doNotShowAgain();
@@ -814,7 +872,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     protected void onViewPagerScrollEnd() {
         if (tabsView != null) {
-            selectTab(viewPager.getCurrentPosition(), true);
+            if (luxWanted != HIDDEN) {
+                AndroidUtilities.cancelRunOnUIThread(luxGo);
+                AndroidUtilities.runOnUIThread(luxGo); // the pager is still ending its scroll
+            } else if (!tabsView.luxHeld()) {
+                selectTab(viewPager.getCurrentPosition(), true);
+            }
             setGestureSelectedOverride(0, false);
         }
         blur3_invalidateBlur();
@@ -847,6 +910,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (isDragByGesture) {
                 selectTab(Math.round(position), true);
             }
+        }
+
+        if (manual && luxWanted != HIDDEN && viewPager.luxScrolled() >= 0.96f) {
+            AndroidUtilities.cancelRunOnUIThread(luxGo);
+            AndroidUtilities.runOnUIThread(luxGo);
         }
 
         checkUi_fadeView();

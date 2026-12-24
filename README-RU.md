@@ -108,7 +108,7 @@ LuxGram – неофициальный клиент Telegram. Всё в нём �
 
    С `-Pluxgram.abi=arm64-v8a` получится файл поменьше, только для современных телефонов.
 
-В `google-services.json` настоящих данных нет. Поэтому закрытая программа уведомлений пока не получает. Для них нужен свой проект [Firebase](https://console.firebase.google.com) и его ключ в настройках твоего приложения на [my.telegram.org](https://my.telegram.org): без push-ключа Telegram отвечает `APP_PUSH_APIKEY_MISSING`.
+В `google-services.json` настоящих данных нет. Поэтому LuxGram держит собственное тихое соединение с Telegram, через него уведомления приходят и в закрытую программу. Его можно выключить в настройках LuxGram. Для уведомлений через Google нужен свой проект [Firebase](https://console.firebase.google.com) и его ключ в настройках твоего приложения на [my.telegram.org](https://my.telegram.org): без push-ключа Telegram отвечает `APP_PUSH_APIKEY_MISSING`.
 
 Автор собирает и проверяет версию arm64 на одном телефоне, это Samsung с Android 17. Сама программа запускается начиная с Android 6.
 

@@ -174,7 +174,7 @@ public:
 class TL_account_registerDevice : public TLObject {
 
 public:
-    static const uint32_t constructor = 0x637ea878;
+    static const uint32_t constructor = 0xec86017a;
 
     int32_t token_type;
     std::string token;

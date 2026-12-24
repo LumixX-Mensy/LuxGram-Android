@@ -187,6 +187,11 @@ public class BlurredBackgroundProviderImpl {
         // compact mode's glass follows the design: no white outline, a soft shadow and a tight one as its outline
         return new BlurredBackgroundProviderBuilder(resourcesProvider) {
                 @Override
+                public int getBackgroundColor() {
+                    return com.radolyn.ayugram.LuxLiquid.smoke(super.getBackgroundColor());
+                }
+
+                @Override
                 public int getStrokeColorTop() {
                     return compactGlassStroke(super.getStrokeColorTop(), resourcesProvider);
                 }
@@ -198,12 +203,15 @@ public class BlurredBackgroundProviderImpl {
 
                 @Override
                 public int getShadowColor() {
+                    if (com.radolyn.ayugram.LuxLiquid.on()) {
+                        return 0x40000000; // lifts the bar off the messages in dark themes as well
+                    }
                     return Theme.isCompactMode(resourcesProvider) ? Theme.getColor(Theme.key_chat_compact_glassShadow, resourcesProvider) : super.getShadowColor();
                 }
 
                 @Override
                 public float getShadowRadius() {
-                    return Theme.isCompactMode(resourcesProvider) ? dpf2(2.25f) : super.getShadowRadius();
+                    return Theme.isCompactMode(resourcesProvider) || com.radolyn.ayugram.LuxLiquid.on() ? dpf2(2.25f) : super.getShadowRadius();
                 }
 
                 @Override

@@ -23,6 +23,8 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
 
+import androidx.core.graphics.ColorUtils;
+
 import java.util.Collections;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -46,6 +48,7 @@ public final class LuxGlass extends Drawable implements View.OnAttachStateChange
     private Bitmap behind;
     private BitmapShader shader;
     private int alpha = 255;
+    private int ground;
 
     private LuxGlass(Drawable plain, View owner) {
         this.plain = plain;
@@ -75,6 +78,12 @@ public final class LuxGlass extends Drawable implements View.OnAttachStateChange
             final Bitmap picture = LuxScene.picture();
             show(Bitmap.createScaledBitmap(picture, Math.max(1, picture.getWidth() / 6), Math.max(1, picture.getHeight() / 6), true));
         }
+    }
+
+    /** The colour that the menu was given: the viewer has dark menus with white text in light styles too. */
+    public void setGround(int color) {
+        ground = color;
+        invalidateSelf();
     }
 
     private void show(Bitmap bitmap) {
@@ -113,7 +122,12 @@ public final class LuxGlass extends Drawable implements View.OnAttachStateChange
         plain.draw(canvas);
         canvas.restore();
 
+        final int own = LuxScene.menuGround(ground);
         if (shader != null) {
+            // a playing video leaves a hole in the picture, there the text of the menu would lie on the bare video
+            paint.setShader(null);
+            paint.setColor(ColorUtils.setAlphaComponent(own, 0xE8 * alpha / 255));
+            canvas.drawPath(path, paint);
             owner.getLocationOnScreen(at);
             matrix.setScale(AndroidUtilities.displaySize.x / (float) behind.getWidth(), AndroidUtilities.displaySize.x / (float) behind.getWidth());
             matrix.postTranslate(-at[0], -at[1]);
@@ -122,7 +136,7 @@ public final class LuxGlass extends Drawable implements View.OnAttachStateChange
             paint.setAlpha(alpha);
             canvas.drawPath(path, paint);
         }
-        LuxScene.menu(canvas, shape, radius, alpha / 255f, shader == null);
+        LuxScene.menu(canvas, shape, radius, alpha / 255f, shader == null, own);
     }
 
     @Override

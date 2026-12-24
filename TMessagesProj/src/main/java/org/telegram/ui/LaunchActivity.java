@@ -509,6 +509,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         themeSwitchSunView.setScaleType(ImageView.ScaleType.CENTER);
         frameLayout.addView(themeSwitchSunView, LayoutHelper.createFrame(48, 48));
         themeSwitchSunView.setVisibility(View.GONE);
+        frameLayout.addView(luxMotion = new com.radolyn.ayugram.LuxMotion(this), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         frameLayout.addView(luxSnow = new com.radolyn.ayugram.LuxSnow(this), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         frameLayout.addView(bottomSheetTabsOverlay = new BottomSheetTabsOverlay(this));
         frameLayout.addView(fireworksOverlay = new FireworksOverlay(this) {
@@ -1223,6 +1224,23 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private boolean switchingAccount;
     public void switchToAccount(int account, boolean removeAll) {
         switchToAccount(account, removeAll, obj -> new MainTabsActivity());
+    }
+
+    /** LuxGram: when the user chose another account, Santa brings it. */
+    public void luxSwitchToAccount(int account) {
+        if (account == UserConfig.selectedAccount || !UserConfig.isValidAccount(account)) {
+            return;
+        }
+        final int before = UserConfig.selectedAccount;
+        luxSleigh(() -> {
+            if (UserConfig.selectedAccount == before && !isFinishing() && !isDestroyed()) {
+                switchToAccount(account, true);
+            }
+        });
+    }
+
+    public void luxSleigh(Runnable change) {
+        com.radolyn.ayugram.LuxSleigh.show(this, frameLayout, luxSnow, change);
     }
 
     public void switchToAccount(int account, boolean removeAll, GenericProvider<Void, MainTabsActivity> dialogsActivityProvider) {
@@ -6920,14 +6938,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         voipLaunchedInBackground = false;
         if (luxSnow != null) {
             luxSnow.wake();
+            luxMotion.wake();
         }
     }
 
     private com.radolyn.ayugram.LuxSnow luxSnow;
+    private com.radolyn.ayugram.LuxMotion luxMotion;
 
     @Override
     protected void onPause() {
         super.onPause();
+        com.radolyn.ayugram.LuxRenewing.stop(this);
         isResumed = false;
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
@@ -7006,6 +7027,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         PipCoordinator.getInstance().onActivityStop(this);
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onStop();
+        }
+        if (com.radolyn.ayugram.LuxChatRules.lockAll()) { // LuxGram: chats with a password close when the app is left
+            if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
+                PhotoViewer.getInstance().closePhoto(false, false);
+            }
+            final BaseFragment luxChat = getLastFragment();
+            if (luxChat instanceof ChatActivity) {
+                com.radolyn.ayugram.LuxChatCover.update((ChatActivity) luxChat);
+            }
         }
         Browser.unbindCustomTabsService(this);
         ApplicationLoader.mainInterfaceStopped = true;
@@ -7297,6 +7327,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
         ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
+        com.radolyn.ayugram.LuxWatch.plan();
+        com.radolyn.ayugram.LuxRenewing.listen(this);
         updateCurrentConnectionState(currentAccount);
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onResume();
@@ -9549,6 +9581,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private class ActivityContentLayout extends FrameLayout {
         public ActivityContentLayout(@NonNull Context context) {
             super(context);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            com.radolyn.ayugram.LuxRest.touched(event);
+            return super.dispatchTouchEvent(event);
         }
 
         @Override

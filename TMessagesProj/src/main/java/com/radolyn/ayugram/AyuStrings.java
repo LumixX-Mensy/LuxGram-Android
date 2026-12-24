@@ -62,8 +62,6 @@ public final class AyuStrings {
     public static final String[] DELETED = {"deleted", "удалено"};
     public static final String[] BURNT = {"burned", "сожжено"};
     public static final String[] TABS_SET_UP = {"Set up tabs", "Настроить вкладки"};
-    public static final String[] TAB_HIDE = {"Remove this tab", "Убрать эту вкладку"};
-    public static final String[] TAB_HIDDEN = {"Tab removed. To bring it back, hold any tab and choose “Set up tabs”.", "Вкладка убрана. Вернуть: удержи любую вкладку и выбери «Настроить вкладки»."};
     public static final String[] TAB_STAYS = {"At least two tabs have to stay, and Chats are one of them", "Хотя бы две вкладки должны остаться, и одна из них «Чаты»"};
     public static final String[] LUX_SETTINGS = {"LuxGram settings", "Настройки LuxGram"};
     public static final String[] MENU_BURN = {"Burn", "Сжечь"};

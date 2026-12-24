@@ -54,6 +54,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewPropertyAnimator;
@@ -265,6 +266,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public final static int preview = 7;
     public final static int caption = 8;
     public final static int stars = 9;
+    public final static int lux_round = 10;
 
     private ActionBarMenuSubItem spoilerItem;
     private ActionBarMenuSubItem compressItem;
@@ -820,11 +822,18 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         parentAlert.selectedMenuItem.addColoredGap(media_gap);
         spoilerItem = parentAlert.selectedMenuItem.addSubItem(spoiler, R.drawable.msg_spoiler, LocaleController.getString(R.string.EnablePhotoSpoiler));
         qualityItem = parentAlert.selectedMenuItem.addSubItem(quality, R.drawable.menu_quality_hd, getString(R.string.SendInHighQuality));
+        parentAlert.selectedMenuItem.addSubItem(lux_round, R.drawable.lux_settings_camera, com.radolyn.ayugram.LuxRound.title());
         parentAlert.selectedMenuItem.addSubItem(caption, captionItem);
         starsItem = parentAlert.selectedMenuItem.addSubItem(stars, R.drawable.menu_feature_paid, getString(R.string.PaidMediaButton));
         parentAlert.selectedMenuItem.setFitSubItems(true);
 
         gridView = new RecyclerListView(context, resourcesProvider) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent e) {
+                photoTap.follow(e);
+                return super.dispatchTouchEvent(e);
+            }
+
             @Override
             public boolean onTouchEvent(MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN && e.getY() < parentAlert.getSheetMetrics().itemTop[0] - dp(80)) {
@@ -958,6 +967,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         gridView.setLayoutManager(layoutManager);
         gridView.setOnItemClickListener(gridItemClickListener = (view, position, x, y) -> {
             final int originalPosition = position;
+            photoTap.step = 1;
             if (!mediaEnabled || parentAlert.destroyed) {
                 return;
             }
@@ -997,11 +1007,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 return;
             }
 
-            if (position != 0 || !needCamera || selectedAlbumEntry != galleryAlbumEntry) {
+            // LuxGram: the field, which changes with the switch of the camera's cell, and not the argument of the constructor
+            final boolean cameraFirst = this.needCamera && selectedAlbumEntry == galleryAlbumEntry;
+            if (position != 0 || !cameraFirst) {
                 if (adapter.hasCameraSpaceRow && position > itemsPerRow) {
                     position--;
                 }
-                if (selectedAlbumEntry == galleryAlbumEntry && needCamera) {
+                if (cameraFirst) {
                     position--;
                 }
                 if (showAvatarConstructor) {
@@ -1015,9 +1027,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     position--;
                 }
                 List<Object> arrayList = getAllPhotosArray();
+                photoTap.step = 2;
                 if (position < 0 || position >= arrayList.size()) {
                     return;
                 }
+                photoTap.step = 3;
                 if (arrayList.get(position) instanceof MediaController.PhotoEntry) {
                     final MediaController.PhotoEntry clickedEntry = (MediaController.PhotoEntry) arrayList.get(position);
                     if (!clickedEntry.isLivePhotoLoaded()) {
@@ -1114,6 +1128,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (hasSpoiler) {
                     setCurrentSpoilerVisible(position, false);
                 }
+                photoTap.step = 4;
                 int finalPosition = position;
                 BaseFragment finalFragment = fragment;
                 AndroidUtilities.runOnUIThread(() -> {
@@ -1126,7 +1141,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     if (parentAlert.isPollAttach) {
                         avatarType = PhotoViewer.SELECT_TYPE_POLL_MEDIA;
                     }
-                    PhotoViewer.getInstance().openPhotoForSelect(arrayList, finalPosition, avatarType, false, photoViewerProvider, parentAlert.isPollAttach ? null : chatActivity);
+                    PhotoViewer.getInstance().forgetClosed();
+                    if (!PhotoViewer.getInstance().openPhotoForSelect(arrayList, finalPosition, avatarType, false, photoViewerProvider, parentAlert.isPollAttach ? null : chatActivity)) {
+                        android.util.Log.i("LuxGram", "photo tap: the viewer has not opened, " + PhotoViewer.getInstance().whyClosed());
+                    }
                     PhotoViewer.getInstance().setAvatarFor(parentAlert.getAvatarFor());
                     if (parentAlert.isPhotoPicker && !parentAlert.isStickerMode) {
                         PhotoViewer.getInstance().closePhotoAfterSelect = false;
@@ -1149,7 +1167,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (parentAlert.storyMediaPicker) {
                 return false;
             }
-            if (position == 0 && selectedAlbumEntry == galleryAlbumEntry) {
+            photoTap.step = 4;
+            if (this.needCamera && position == 0 && selectedAlbumEntry == galleryAlbumEntry) {
                 if (parentAlert.delegate != null) {
                     parentAlert.delegate.didPressedButton(0, false, true, 0, 0, 0, parentAlert.isCaptionAbove(), false, 0);
                 }
@@ -1605,6 +1624,92 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
         }
         openCameraByClick();
+    }
+
+    private final PhotoTap photoTap = new PhotoTap();
+
+    /**
+     * LuxGram: a tap on a photo always opens it. The list drops a tap while its cells wait for a new layout or when
+     * something cancels it in between, and the circle of the cell goes on working, so only choosing was left. The tap is
+     * followed here as well: if the list has not passed it on shortly after the finger is lifted, the photo is opened
+     * from its cell.
+     */
+    private final class PhotoTap implements Runnable {
+        private final android.graphics.Rect circle = new android.graphics.Rect();
+        /** How far the usual way has come: 0 nowhere, 4 up to the viewer. */
+        private int step;
+        private PhotoAttachPhotoCell cell;
+        private MediaController.PhotoEntry entry;
+        private float downX, downY;
+        private String state;
+
+        private void follow(MotionEvent e) {
+            final int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                AndroidUtilities.cancelRunOnUIThread(this);
+                step = 0;
+                cell = null;
+                downX = e.getX();
+                downY = e.getY();
+                if (gridView.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING || downY < parentAlert.getSheetMetrics().itemTop[0] - dp(80)) {
+                    return;
+                }
+                final View under = gridView.findChildViewUnder(downX, downY);
+                if (!(under instanceof PhotoAttachPhotoCell)) {
+                    return;
+                }
+                final PhotoAttachPhotoCell photo = (PhotoAttachPhotoCell) under;
+                photo.getCheckFrame().getHitRect(circle);
+                if (photo.getPhotoEntry() == null || circle.contains((int) (downX - photo.getX()), (int) (downY - photo.getY()))) {
+                    return;
+                }
+                cell = photo;
+                entry = photo.getPhotoEntry();
+                state = "scroll " + gridView.getScrollState() + ", place " + gridView.getChildAdapterPosition(photo) + "/" + gridView.getChildLayoutPosition(photo)
+                    + ", waits " + gridView.hasPendingAdapterUpdates() + "/" + gridView.isLayoutRequested() + ", clickable " + photo.isClickable() + "/" + photo.isLongClickable();
+            } else if (cell == null) {
+                return;
+            } else if (action == MotionEvent.ACTION_UP) {
+                if (e.getEventTime() - e.getDownTime() < ViewConfiguration.getLongPressTimeout()) {
+                    AndroidUtilities.runOnUIThread(this, ViewConfiguration.getPressedStateDuration() + 50);
+                } else {
+                    cell = null;
+                }
+            } else if (action != MotionEvent.ACTION_MOVE || Math.hypot(e.getX() - downX, e.getY() - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                cell = null;
+            }
+        }
+
+        @Override
+        public void run() {
+            final PhotoAttachPhotoCell photo = cell;
+            cell = null;
+            if (photo == null || step == 4 || step == 3 && pendingClickEntry == entry) {
+                return;
+            }
+            android.util.Log.i("LuxGram", "photo tap: lost at " + step + ", " + state);
+            if (step != 0 || photo.getPhotoEntry() != entry || !(photo.getTag() instanceof Integer) || parentAlert.destroyed || parentAlert.isDismissed()
+                || !parentAlert.isShowing() || isHidden || parentAlert.getCurrentAttachLayout() != ChatAttachAlertPhotoLayout.this || PhotoViewer.getInstance().isVisible()) {
+                return;
+            }
+            // the way back from the place among the photos to the place in the list, see the click listener
+            int position = (Integer) photo.getTag();
+            final List<Object> photos = getAllPhotosArray();
+            if (position < 0 || position >= photos.size() || !(photos.get(position) instanceof MediaController.PhotoEntry)
+                || ((MediaController.PhotoEntry) photos.get(position)).imageId != entry.imageId) {
+                return;
+            }
+            if (showAvatarConstructor) {
+                position++;
+            }
+            if (selectedAlbumEntry == galleryAlbumEntry && needCamera) {
+                position++;
+            }
+            if (adapter.hasCameraSpaceRow && position >= itemsPerRow) {
+                position++;
+            }
+            gridItemClickListener.onItemClick(photo, position, downX - photo.getX(), downY - photo.getY());
+        }
     }
 
     /**
@@ -3676,6 +3781,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onMenuItemClick(int id) {
+        if (id == lux_round) {
+            final MediaController.PhotoEntry video = luxOnlySelected();
+            if (video != null && parentAlert.baseFragment instanceof ChatActivity) {
+                com.radolyn.ayugram.LuxRound.send((ChatActivity) parentAlert.baseFragment, video);
+                parentAlert.dismiss(true);
+            }
+            return;
+        }
         if (id == caption) {
             parentAlert.setCaptionAbove(!parentAlert.captionAbove);
             captionItem.setState(!parentAlert.captionAbove, true);
@@ -3982,6 +4095,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 parentAlert.selectedMenuItem.hideSubItem(quality);
             }
         }
+        if (count == 1 && luxOnlySelected() != null && parentAlert.editingMessageObject == null && getStarsPrice() <= 0
+                && com.radolyn.ayugram.LuxRound.isPossible(parentAlert.baseFragment, luxOnlySelected())) {
+            parentAlert.selectedMenuItem.showSubItem(lux_round);
+        } else {
+            parentAlert.selectedMenuItem.hideSubItem(lux_round);
+        }
         if (hasCaption) {
             captionItem.setVisibility(View.VISIBLE);
         } else {
@@ -3999,6 +4118,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else {
             parentAlert.selectedMenuItem.hideSubItem(stars);
         }
+    }
+
+    /** LuxGram: the chosen thing when there is only one. */
+    private MediaController.PhotoEntry luxOnlySelected() {
+        if (selectedPhotos.size() != 1) return null;
+        final Object entry = selectedPhotos.values().iterator().next();
+        return entry instanceof MediaController.PhotoEntry ? (MediaController.PhotoEntry) entry : null;
     }
 
     private void updateStarsItem() {

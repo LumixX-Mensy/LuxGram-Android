@@ -90,7 +90,7 @@ public class SpoilerEffectBitmapFactory {
 
     public void checkUpdate() {
         long time = System.currentTimeMillis();
-        if (time - lastUpdateTime > 32 && !isRunning) {
+        if (time - lastUpdateTime > 900 / com.radolyn.ayugram.LuxRest.FPS && !isRunning) {
             lastUpdateTime = time;
             isRunning = true;
             final int nextBitmapBuffer = (currentBitmapBuffer + 1) % 2;
