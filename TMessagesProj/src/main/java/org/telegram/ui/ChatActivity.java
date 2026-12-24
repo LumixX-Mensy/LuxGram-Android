@@ -38754,25 +38754,7 @@ public class ChatActivity extends BaseFragment implements
             return false;
         }
         return swipeBackEnabled && (forwardingPreviewView == null || !forwardingPreviewView.isShowing())
-            && (quickShareSelectorOverlay == null || !quickShareSelectorOverlay.isActive())
-            && !luxKeepsChat(event);
-    }
-
-    private boolean luxOnMessage;
-
-    /** LuxGram: a swipe that begins on a message, not at its left edge, is about that message and doesn't leave the chat. */
-    private boolean luxKeepsChat(MotionEvent event) {
-        if (event != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            luxOnMessage = false;
-            if (chatListView != null && chatListView.getWidth() > 0 && !com.radolyn.ayugram.ExtraOption.NO_SWIPE_REPLY.on) {
-                final int[] at = new int[2];
-                chatListView.getLocationOnScreen(at);
-                final float x = event.getRawX() - at[0], y = event.getRawY() - at[1];
-                luxOnMessage = x > chatListView.getWidth() * 0.25f && y > 0 && y < chatListView.getHeight()
-                        && chatListView.findChildViewUnder(x, y) instanceof ChatMessageCell;
-            }
-        }
-        return luxOnMessage;
+            && (quickShareSelectorOverlay == null || !quickShareSelectorOverlay.isActive());
     }
 
     private boolean hasSendingMessagesInBotForum;
