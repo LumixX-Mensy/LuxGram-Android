@@ -9,6 +9,7 @@ import android.content.Context;
 import android.text.TextUtils;
 import android.view.View;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagePreviewParams;
@@ -88,24 +89,51 @@ public final class LuxForward {
         }
     }
 
-    /** And for several chats at once, where there is no preview yet. hide: [0] the name, [1] the caption. */
-    public static void add(ItemOptions options, boolean[] hide, Runnable changed) {
-        options.add(NAME_ICON, nameText(hide[0], false), () -> {
+    /**
+     * And for several chats at once: the messages as they will arrive and two rows with a tick. The menu stays open, so
+     * both can be chosen before "Send". hide: [0] the name, [1] the caption.
+     */
+    public static void add(ItemOptions options, View anchor, int account, ArrayList<MessageObject> messages, CharSequence comment, boolean[] hide, int otherRows, Theme.ResourcesProvider resources) {
+        final boolean captions = hasCaption(messages);
+        hide[1] &= captions;
+        final LuxForwardPreview preview = LuxForwardPreview.create(options.getContext(), account, messages, comment, room(anchor, otherRows + (captions ? 2 : 1)), resources);
+        if (preview != null) {
+            options.addView(preview, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 6, 6, 6, 4));
+        }
+        final ActionBarMenuSubItem name = options.addChecked(), caption = captions ? options.addChecked() : null;
+        name.setText(LocaleController.getString(R.string.HideSendersName));
+        if (caption != null) {
+            caption.setText(LocaleController.getString(R.string.HideCaption));
+        }
+        final Runnable update = () -> {
+            name.setChecked(hide[0]);
+            if (caption != null) {
+                caption.setChecked(hide[1]);
+            }
+            if (preview != null) {
+                preview.hide(hide[0], hide[1]);
+            }
+        };
+        name.setOnClickListener(v -> {
             hide[0] = !hide[0];
             hide[1] &= hide[0];
-            changed.run();
+            update.run();
         });
-        options.add(CAPTION_ICON, captionText(hide[1]), () -> {
-            hide[1] = !hide[1];
-            hide[0] |= hide[1];
-            changed.run();
-        });
+        if (caption != null) {
+            caption.setOnClickListener(v -> {
+                hide[1] = !hide[1];
+                hide[0] |= hide[1];
+                update.run();
+            });
+        }
+        update.run();
     }
 
-    public static CharSequence state(boolean[] hide) {
-        return hide[1] ? t("The name and the caption will not be sent", "Имя и подпись не отправятся")
-                : hide[0] ? t("The sender's name will not be shown", "Имя отправителя не будет видно")
-                : t("The sender's name will be shown", "Имя отправителя будет видно");
+    /** How much of the screen over the button is left for the preview when the rows are there. */
+    public static int room(View anchor, int rows) {
+        final int[] place = new int[2];
+        anchor.getLocationInWindow(place);
+        return Math.min(AndroidUtilities.displaySize.y * 55 / 100, place[1] - AndroidUtilities.statusBarHeight - dp(48) * rows - dp(56));
     }
 
     public static boolean hasCaption(ArrayList<MessageObject> messages) {

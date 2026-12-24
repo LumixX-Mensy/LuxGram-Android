@@ -12203,10 +12203,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final boolean multipleMedia = sharedMediaEntries != null && sharedMediaEntries.size() > 1;
 
         final ItemOptions luxOptions = ItemOptions.makeOptions(this, view);
-        if (initialDialogsType == DIALOGS_TYPE_FORWARD && !isQuote && delegate instanceof ChatActivity) {
-            com.radolyn.ayugram.LuxForward.add(luxOptions, luxHide, () -> BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, com.radolyn.ayugram.LuxForward.state(luxHide)).show());
+        final boolean luxForward = initialDialogsType == DIALOGS_TYPE_FORWARD && !isQuote && delegate instanceof ChatActivity;
+        if (luxForward) {
+            com.radolyn.ayugram.LuxForward.add(luxOptions, view, currentAccount, ((ChatActivity) delegate).luxForwarded(), commentView.getFieldText(), luxHide,
+                    2 + (canSchedule ? 1 : 0), getResourceProvider());
+            luxOptions.addGap();
         }
         luxOptions
+            .addIf(luxForward, R.drawable.msg_send, getString(R.string.SendMessage), () -> writeButton.callOnClick())
             .addIf(canSendDocs, R.drawable.msg_sendfile, LocaleController.getString(multipleMedia ? R.string.SendAsFiles : R.string.SendAsFile), () -> {
                 this.forceDocument = true;
                 if (delegate == null || selectedDialogs.isEmpty()) {

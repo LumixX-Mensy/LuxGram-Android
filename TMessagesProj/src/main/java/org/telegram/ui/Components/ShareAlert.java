@@ -2229,6 +2229,12 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         LinearLayout layout = new LinearLayout(getContext());
         layout.setOrientation(LinearLayout.VERTICAL);
         if (sendingMessageObjects != null) {
+            // LuxGram: what will arrive, it changes with the rows under it
+            final com.radolyn.ayugram.LuxForwardPreview luxPreview = com.radolyn.ayugram.LuxForwardPreview.create(getContext(), currentAccount, sendingMessageObjects,
+                    frameLayout2.getTag() != null ? commentTextView.getText() : null, com.radolyn.ayugram.LuxForward.room(view, com.radolyn.ayugram.LuxForward.hasCaption(sendingMessageObjects) ? 5 : 4), resourcesProvider);
+            if (luxPreview != null) {
+                layout.addView(luxPreview, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT, 8, 0, 8, 0));
+            }
             ActionBarPopupWindow.ActionBarPopupWindowLayout sendPopupLayout1 = new ActionBarPopupWindow.ActionBarPopupWindowLayout(parentActivity, resourcesProvider);
             if (darkTheme) {
                 ThemeBind.backgroundColor(sendPopupLayout1, Theme.key_voipgroup_inviteMembersBackground, resourcesProvider);
@@ -2288,6 +2294,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                         showSendersNameView.setChecked(showSendersName = false);
                         hideSendersNameView.setChecked(true);
                     }
+                    if (luxPreview != null) luxPreview.hide(!showSendersName, luxHideCaption);
                 });
             }
             showSendersNameView.setOnClickListener(e -> {
@@ -2296,10 +2303,12 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
                 if (hideCaptionView != null) {
                     hideCaptionView.setChecked(luxHideCaption = false);
                 }
+                if (luxPreview != null) luxPreview.hide(false, false);
             });
             hideSendersNameView.setOnClickListener(e -> {
                 showSendersNameView.setChecked(showSendersName = false);
                 hideSendersNameView.setChecked(!showSendersName);
+                if (luxPreview != null) luxPreview.hide(true, luxHideCaption);
             });
             setupThemedRadialSelectors(sendPopupLayout1, Theme.key_dialogButtonSelector, resourcesProvider);
 
