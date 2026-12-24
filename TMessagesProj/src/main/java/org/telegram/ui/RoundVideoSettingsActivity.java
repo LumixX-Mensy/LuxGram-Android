@@ -34,6 +34,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
     private static final int ROW_INFO = 3;
     private static final int ROW_EXPOSURE = 5;
     private static final int ROW_ZOOM = 6;
+    private static final int ROW_SMOOTH_ZOOM = 7;
     /** LuxGram: only while there are test clips, see RoundVideoProbe. */
     private static final int ROW_PROBE = 4;
 
@@ -41,7 +42,13 @@ public class RoundVideoSettingsActivity extends LuxFragment {
     private static final int[] BITRATES = {0, 20_000_000, 12_000_000, 8_000_000, 4_000_000, 2_000_000, 1_200_000, 750_000};
 
     private LuxPreview.Camera preview;
-    private LuxTiles shape, resolution, frames, bitrate, camera;
+    private static final RoundVideoSession.OutputResolution[]
+            CIRCLE_SIZES = {RoundVideoSession.OutputResolution.P2160, RoundVideoSession.OutputResolution.P1080, RoundVideoSession.OutputResolution.P640,
+                    RoundVideoSession.OutputResolution.P480, RoundVideoSession.OutputResolution.P360},
+            SQUARE_SIZES = {RoundVideoSession.OutputResolution.P2160, RoundVideoSession.OutputResolution.P1080, RoundVideoSession.OutputResolution.P720,
+                    RoundVideoSession.OutputResolution.P480, RoundVideoSession.OutputResolution.P360};
+
+    private LuxTiles shape, resolution, squareResolution, frames, bitrate, squareBitrate, camera;
     private String probeState = "";
 
     @Override
@@ -62,45 +69,28 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                             changed();
                         }));
 
-        final RoundVideoSession.OutputResolution[] sizes = RoundVideoSession.OutputResolution.values();
-        final String[] sizeNames = new String[sizes.length], sizeLabels = new String[sizes.length];
-        for (int i = 0; i < sizes.length; i++) {
-            sizeNames[i] = resolutionLabel(sizes[i]);
-            sizeLabels[i] = sizes[i] == RoundVideoSession.OutputResolution.P640 ? t("best", "лучшее") : " ";
-        }
-        resolution = own(new LuxTiles(context, getResourceProvider(), t("Resolution", "Разрешение"),
-                t("The larger the number, the more details. 640p is recommended for circles: Telegram doesn't show them larger, so there is no point in more. For squares more makes sense.",
-                        "Чем больше число, тем больше деталей на видео. Для кружочков рекомендуется 640p: крупнее Telegram их не показывает, выше ставить смысла нет. Для квадратов больше имеет смысл."), 5,
-                () -> SharedSettings.roundVideoOutputResolution.get().ordinal())
-                .fill(null, sizeNames, sizeLabels, null, answer -> {
-                    SharedSettings.roundVideoOutputResolution.set(sizes[answer]);
-                    changed();
-                }));
+        resolution = own(sizes(context, false,
+                t("The larger the number, the more details. 640p is recommended: Telegram doesn't show circles larger, so there is no point in more.",
+                        "Чем больше число, тем больше деталей на видео. Рекомендуется 640p: крупнее Telegram кружочки не показывает, выше ставить смысла нет.")));
+        squareResolution = own(sizes(context, true,
+                t("A square is sent as it was recorded, so more really gives more details. 720p is recommended: clear and quick to send. 4K files are very large.",
+                        "Квадрат уходит таким, каким снят, поэтому больше здесь правда значит чётче. Рекомендуется 720p: чётко и быстро отправляется. В 4K файлы очень тяжёлые.")));
 
         frames = own(new LuxTiles(context, getResourceProvider(), t("Frames per second", "Кадров в секунду"),
-                t("60 is smoother. If one of the cameras can't do it, the recording goes on at 30. 4K is always 30: phones don't give other apps more.",
-                        "При 60 движение плавнее. Если одна из камер так не умеет, запись пойдёт в 30. В 4K всегда 30: больше телефон сторонним приложениям не даёт."), 2,
+                t("60 is smoother. If one of the cameras can't do it, the recording goes on at 30. In 4K LuxGram asks the camera for 60 too: the first time with each camera it checks for about a second whether the phone gives it, and if not, records at 30. 4K at 60 shows a narrower view and heats the phone more.",
+                        "При 60 движение плавнее. Если одна из камер так не умеет, запись пойдёт в 30. В 4K LuxGram тоже просит у камеры 60: в первый раз с каждой камерой он около секунды проверяет, даёт ли их телефон, и если нет, снимает в 30. В 4K при 60 кадр немного уже, а телефон греется сильнее."), 2,
                 () -> SharedSettings.roundVideoFrameRate.get() == RoundVideoSession.FrameRate.FPS_60 ? 1 : 0)
                 .fill(null, new String[]{"30", "60"}, null, null, answer -> {
                     SharedSettings.roundVideoFrameRate.set(answer == 0 ? RoundVideoSession.FrameRate.FPS_30 : RoundVideoSession.FrameRate.FPS_60);
                     changed();
                 }));
 
-        final String mbps = t("Mbps", "Мбит/с");
-        bitrate = own(new LuxTiles(context, getResourceProvider(), t("Bitrate", "Битрейт"),
-                t("How much data each second of the video gets: more is cleaner, but heavier. 4 Mbps is recommended: at 640p the eye sees no difference above it, and the video is sent faster. For 1080p take 12, for 4K “Max”, as much as the phone's own camera gives.",
-                        "Сколько данных достаётся каждой секунде видео: больше значит чище, но тяжелее. Рекомендуется 4 Мбит/с: на 640p выше разницы уже не видно, а отправка быстрее. Для 1080p бери 12, для 4K «Макс.», это столько же, сколько у родной камеры."), 4,
-                () -> {
-                    for (int i = 0; i < BITRATES.length; i++) {
-                        if (BITRATES[i] == SharedSettings.roundVideoVideoBitrate.get()) return i;
-                    }
-                    return 0;
-                })
-                .fill(null, new String[]{t("Max", "Макс."), "20", "12", "8", "4", "2", "1.2", "0.75"},
-                        new String[]{t("like the camera", "как у камеры"), mbps, mbps, mbps, t("best", "лучший"), mbps, mbps, mbps}, null, answer -> {
-                            SharedSettings.roundVideoVideoBitrate.set(BITRATES[answer]);
-                            changed();
-                        }));
+        bitrate = own(bitrates(context, false,
+                t("How much data each second of the video gets: more is cleaner, but heavier. 4 Mbps is recommended: at 640p the eye sees no difference above it, and the video is sent faster.",
+                        "Сколько данных достаётся каждой секунде видео: больше значит чище, но тяжелее. Рекомендуется 4 Мбит/с: на 640p выше разницы уже не видно, а отправка быстрее.")));
+        squareBitrate = own(bitrates(context, true,
+                t("8 Mbps is recommended for 720p. For 1080p take 12, for 4K “Max”, as much as the phone's own camera gives.",
+                        "Для 720p рекомендуется 8 Мбит/с. Для 1080p бери 12, для 4K «Макс.», это примерно столько же, сколько у родной камеры.")));
 
         camera = own(new LuxTiles(context, getResourceProvider(), t("Picture from the camera", "Картинка с камеры"),
                 t("What the video is made from. “Best” takes the largest picture and the best processing, “Low” saves battery.",
@@ -113,22 +103,61 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                         }));
     }
 
+    private LuxTiles sizes(Context context, boolean square, String about) {
+        final RoundVideoSession.OutputResolution[] sizes = square ? SQUARE_SIZES : CIRCLE_SIZES;
+        final int best = 2; // 640 or 720
+        final String[] names = new String[sizes.length], labels = new String[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            names[i] = resolutionLabel(sizes[i]);
+            labels[i] = i == best ? t("best", "лучшее") : " ";
+        }
+        return new LuxTiles(context, getResourceProvider(), t("Resolution", "Разрешение"), about, 5,
+                () -> Math.max(0, java.util.Arrays.asList(sizes).indexOf(SharedSettings.getVideoResolution(square))))
+                .best(best)
+                .fill(null, names, labels, null, answer -> {
+                    (square ? SharedSettings.squareVideoOutputResolution : SharedSettings.roundVideoOutputResolution).set(sizes[answer]);
+                    changed();
+                });
+    }
+
+    private LuxTiles bitrates(Context context, boolean square, String about) {
+        final org.telegram.utils.settings.IntSetting setting = square ? SharedSettings.squareVideoBitrate : SharedSettings.roundVideoVideoBitrate;
+        final int best = square ? 3 : 4; // 8 or 4 Mbps
+        final String[] labels = new String[BITRATES.length];
+        java.util.Arrays.fill(labels, t("Mbps", "Мбит/с"));
+        labels[0] = t("like the camera", "как у камеры");
+        labels[best] = t("best", "лучший");
+        return new LuxTiles(context, getResourceProvider(), t("Bitrate", "Битрейт"), about, 4,
+                () -> {
+                    for (int i = 0; i < BITRATES.length; i++) {
+                        if (BITRATES[i] == setting.get()) return i;
+                    }
+                    return 0;
+                })
+                .best(best)
+                .fill(null, new String[]{t("Max", "Макс."), "20", "12", "8", "4", "2", "1.2", "0.75"}, labels, null, answer -> {
+                    setting.set(BITRATES[answer]);
+                    changed();
+                });
+    }
+
     private void updatePreview() {
         final boolean square = SharedSettings.roundVideoSquare.get();
-        final RoundVideoSession.OutputResolution size = SharedSettings.roundVideoOutputResolution.get();
-        final int fps = size == RoundVideoSession.OutputResolution.P2160 ? 30 : SharedSettings.roundVideoFrameRate.get().getValue();
+        final RoundVideoSession.OutputResolution size = SharedSettings.getVideoResolution(square);
+        final int fps = SharedSettings.roundVideoFrameRate.get().getValue();
         preview.square = square;
         preview.info = SharedSettings.roundVideoInfo.get();
         preview.exposure = SharedSettings.roundVideoExposure.get();
         preview.zoom = SharedSettings.roundVideoZoom.get();
-        preview.bitrate = bitrateLabel(SharedSettings.getRoundVideoBitrate());
-        final long weight = 7L * (SharedSettings.getRoundVideoBitrate() + 100_000L) / 8;
+        preview.smoothZoom = SharedSettings.roundVideoSmoothZoom.get();
+        preview.bitrate = bitrateLabel(SharedSettings.getVideoBitrate(square));
+        final long weight = 7L * (SharedSettings.getVideoBitrate(square) + 100_000L) / 8;
         preview.weight = square ? weight : RoundVideoFitter.sentSize(weight);
         preview.steady = SharedSettings.roundVideoStabilization.get();
         preview.quality = resolutionLabel(size);
         preview.frames = fps + t(" FPS", " к/с");
         preview.result = square
-                ? t("Sent as recorded: ", "Уйдёт как снято: ") + resolutionLabel(size) + ", " + bitrateLabel(SharedSettings.getRoundVideoBitrate())
+                ? t("Sent as recorded: ", "Уйдёт как снято: ") + resolutionLabel(size) + ", " + bitrateLabel(SharedSettings.getVideoBitrate(true))
                 : t("Sent as a circle, up to 640p", "Уйдёт кружочком, до 640p");
     }
 
@@ -147,14 +176,22 @@ public class RoundVideoSettingsActivity extends LuxFragment {
         items.add(card(shape));
         items.add(UItem.asShadow(square
                 ? AyuStrings.get(AyuStrings.ROUND_SQUARE_INFO) + "\n\n" + String.format(AyuStrings.get(AyuStrings.ROUND_SIZE),
-                        AndroidUtilities.formatFileSize((SharedSettings.getRoundVideoBitrate() + 192_000L) / 8L * 10L))
+                        AndroidUtilities.formatFileSize((SharedSettings.getVideoBitrate(true) + 192_000L) / 8L * 10L))
                 : t("Telegram keeps a video message round only up to 640p, whatever the app. LuxGram records in the chosen quality and makes the picture smaller just before sending, with the highest bitrate Telegram takes. To send the recording untouched, choose the square.",
                         "Telegram оставляет видео круглым, только если оно не больше 640p, в любом приложении. LuxGram снимает в выбранном качестве и уменьшает картинку прямо перед отправкой, с самым высоким битрейтом, какой принимает Telegram. Чтобы запись ушла нетронутой, выбери квадрат.")));
 
-        header(items, "Quality", "Качество");
+        header(items, "Quality of circles", "Качество кружочков");
         items.add(card(resolution));
-        items.add(card(frames));
         items.add(card(bitrate));
+        gap(items);
+
+        header(items, "Quality of squares", "Качество квадратов");
+        items.add(card(squareResolution));
+        items.add(card(squareBitrate));
+        gap(items);
+
+        header(items, "For both", "Для тех и других");
+        items.add(card(frames));
         items.add(card(camera));
         gap(items);
 
@@ -175,6 +212,12 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                 t("To the right the picture comes closer, to the left of 1× is the wide lens, if the camera has one. Two fingers on the video move the slider too, and the zoom stays when you let go. A tap on the number returns 1×.",
                         "Вправо — ближе, влево от 1× — широкий объектив, если он есть у камеры. Два пальца на видео тоже двигают ползунок, и зум остаётся, когда отпускаешь. Нажатие на число возвращает 1×."),
                 SharedSettings.roundVideoZoom.get()));
+        if (SharedSettings.roundVideoZoom.get()) {
+            items.add(LuxRow.check(ROW_SMOOTH_ZOOM, R.drawable.msg_zoomin, t("Smooth zoom", "Плавный зум"),
+                    t("The slider stands in the middle and sets the speed: the further to the right, the faster the picture comes closer, to the left it goes away. Let it go and it returns to the middle, the zoom stays.",
+                            "Ползунок стоит посередине и задаёт скорость: чем дальше вправо, тем быстрее приближает, влево так же отдаляет. Отпустишь — вернётся в середину, а зум останется."),
+                    SharedSettings.roundVideoSmoothZoom.get()));
+        }
         items.add(LuxRow.check(ROW_REAR, ExtraOption.ROUND_REAR.icon, ExtraOption.ROUND_REAR.title(), ExtraOption.ROUND_REAR.info(), ExtraOption.ROUND_REAR.on));
         gap(items);
 
@@ -191,6 +234,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
             case ROW_INFO: SharedSettings.roundVideoInfo.set(!SharedSettings.roundVideoInfo.get()); break;
             case ROW_EXPOSURE: SharedSettings.roundVideoExposure.set(!SharedSettings.roundVideoExposure.get()); break;
             case ROW_ZOOM: SharedSettings.roundVideoZoom.set(!SharedSettings.roundVideoZoom.get()); break;
+            case ROW_SMOOTH_ZOOM: SharedSettings.roundVideoSmoothZoom.set(!SharedSettings.roundVideoSmoothZoom.get()); break;
             case ROW_REAR: ExtraOption.ROUND_REAR.toggle(); break;
             case ROW_PROBE: askToProbe(); return;
             default: return;

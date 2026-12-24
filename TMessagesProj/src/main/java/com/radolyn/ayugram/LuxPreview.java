@@ -636,7 +636,7 @@ public abstract class LuxPreview extends FrameLayout {
 
     public static class Camera extends LuxPreview {
 
-        public boolean square, steady, info, exposure, zoom;
+        public boolean square, steady, info, exposure, zoom, smoothZoom;
         public String quality = "", frames = "", bitrate = "", result = "";
         /** what the seven seconds of the picture would weigh */
         public long weight;
@@ -663,6 +663,7 @@ public abstract class LuxPreview extends FrameLayout {
             paint.setShader(null);
             ghost(canvas, left + side / 2f, top + side / 2f, 124, 0xFFFFFFFF);
             light.draw(canvas, getWidth() / 2f, top + side + dp(8 + 18), -0.45f, 2f, adjusted);
+            closer.speed = smoothZoom;
             closer.draw(canvas, getWidth() / 2f, top + side + dp(8 + 18) + dp(LuxSlider.NEXT) * adjusted, 2f, 0.6f, 10f, zoomed);
             // the time of the recording, then what is above the video
             round(canvas, left + side / 2f - dp(27), top + dp(12), left + side / 2f + dp(27), top + dp(32), dp(10), Theme.multAlpha(0x73000000, plain));

@@ -483,9 +483,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoom.setVisibility(SharedSettings.roundVideoZoom.get() ? VISIBLE : GONE);
         zoom.reset();
         placeSliders();
-        final int videoBitrate = SharedSettings.getRoundVideoBitrate();
-        activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
         sendAsSquare = SharedSettings.roundVideoSquare.get();
+        final int videoBitrate = SharedSettings.getVideoBitrate(sendAsSquare);
+        activeOutputResolution = SharedSettings.getVideoResolution(sendAsSquare);
         applyShape();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat, videoBitrate, activeOutputResolution.getSize());
         if (sendAsSquare) upload.stop();

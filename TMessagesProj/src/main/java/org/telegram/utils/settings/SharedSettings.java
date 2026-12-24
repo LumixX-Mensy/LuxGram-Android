@@ -26,10 +26,38 @@ public final class SharedSettings {
     public static final IntSetting roundVideoVideoBitrate =
         IntSetting.of("lux_round_video_bitrate", 4_000_000);
 
-    public static int getRoundVideoBitrate() {
-        final int value = roundVideoVideoBitrate.get();
+    /** LuxGram: squares have their own quality, nothing makes them smaller before sending. */
+    public static final EnumSetting<RoundVideoSession.OutputResolution> squareVideoOutputResolution =
+        EnumSetting.of("lux_square_output_resolution", RoundVideoSession.OutputResolution.P720);
+
+    public static final IntSetting squareVideoBitrate =
+        IntSetting.of("lux_square_video_bitrate", 8_000_000);
+
+    /** Who recorded squares before they had their own quality keeps the chosen one. */
+    private static void splitQuality() {
+        final android.content.SharedPreferences store = SettingsPreferences.get();
+        if (store.contains("lux_square_output_resolution")) return;
+        if (roundVideoSquare.get() && store.contains("lux_round_output_resolution")) {
+            squareVideoOutputResolution.set(roundVideoOutputResolution.get());
+            squareVideoBitrate.set(roundVideoVideoBitrate.get());
+        } else {
+            squareVideoOutputResolution.set(RoundVideoSession.OutputResolution.P720);
+        }
+    }
+
+    public static RoundVideoSession.OutputResolution getVideoResolution(boolean square) {
+        splitQuality();
+        if (square) return squareVideoOutputResolution.get();
+        final RoundVideoSession.OutputResolution value = roundVideoOutputResolution.get();
+        // 720 is left from old versions; a circle would only be made smaller again
+        return value == RoundVideoSession.OutputResolution.P720 ? RoundVideoSession.OutputResolution.P640 : value;
+    }
+
+    public static int getVideoBitrate(boolean square) {
+        splitQuality();
+        final int value = (square ? squareVideoBitrate : roundVideoVideoBitrate).get();
         return value > 0 ? value : RoundVideoSession.getSourceBitrate(
-            roundVideoOutputResolution.get(), roundVideoFrameRate.get());
+            getVideoResolution(square), roundVideoFrameRate.get());
     }
 
     /** LuxGram: stabilization of the camera driver, or by the gyroscope where there is none. */
@@ -51,6 +79,10 @@ public final class SharedSettings {
     /** LuxGram: the slider below it that brings the picture closer while it is recorded. */
     public static final BooleanSetting roundVideoZoom =
         BooleanSetting.of("lux_round_zoom", true);
+
+    /** LuxGram: that slider sets how fast the picture comes closer and returns to the middle. */
+    public static final BooleanSetting roundVideoSmoothZoom =
+        BooleanSetting.of("lux_round_smooth_zoom", false);
 
     public static final BooleanSetting roundVideoComposition =
         BooleanSetting.of("round_video_composition", true);

@@ -60,6 +60,13 @@ public class LuxTiles extends LinearLayout {
     }
 
     private final int columns;
+    private int best = -1;
+
+    /** The recommended answer is green when it is chosen, not blue. To be called before fill(). */
+    public LuxTiles best(int answer) {
+        best = answer;
+        return this;
+    }
 
     public void setInfo(String about) {
         info.setText(about);
@@ -121,7 +128,7 @@ public class LuxTiles extends LinearLayout {
         void update() {
             final boolean chosen = selected.getAsInt() == answer;
             setSelected(chosen);
-            label.setTextColor(Theme.getColor(chosen ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText2, resources));
+            label.setTextColor(Theme.getColor(chosen ? answer == best ? Theme.key_color_green : Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText2, resources));
             box.invalidate();
         }
 
@@ -155,7 +162,7 @@ public class LuxTiles extends LinearLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             final float on = chosen.set(selected.getAsInt() == answer);
-            final int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resources);
+            final int accent = Theme.getColor(answer == best ? Theme.key_color_green : Theme.key_featuredStickers_addButton, resources);
             final int grey = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resources);
             final int black = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resources);
             final float line = dpf2(1.8f), radius = dp(12);

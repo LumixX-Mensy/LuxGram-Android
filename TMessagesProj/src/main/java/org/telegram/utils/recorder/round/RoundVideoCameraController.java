@@ -347,6 +347,132 @@ final class RoundVideoCameraController {
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private int stabilizationCheckFrames;
 
+    /*
+     * LuxGram: 4K at 60 frames. Samsung's cameras can do it (their own list has 3840x2160 60-60), but tell other
+     * apps that 4K takes 1/30 s. So it is asked for anyway and the frames are counted before the recording starts:
+     * first with the stabilization of the driver, then without it, then 30 frames as before. The answer is remembered.
+     */
+    private static final int HIDDEN_NEW = 0, HIDDEN_WORKS = 1, HIDDEN_NEW_UNSTEADY = 2, HIDDEN_WORKS_UNSTEADY = 3, HIDDEN_NO = 4,
+            HIDDEN_TEST = 5, HIDDEN_TEST_UNSTEADY = 6;
+    private static final int HIDDEN_SKIP = 10, HIDDEN_COUNT = 20;
+    private static final long HIDDEN_TIMEOUT_MS = 1_500L;
+
+    private boolean hiddenTesting;
+    private int hiddenFrames;
+    private long hiddenStartNs;
+    private final Runnable hiddenTimeoutRunnable = () -> {
+        if (hiddenTesting && active && !stopping) fallbackTo30Fps("4K 60: no answer from the camera", null);
+    };
+
+    private static String hiddenKey(@NonNull String id) {
+        return "lux_camera_4k60_" + id + "_" + Build.VERSION.SDK_INT;
+    }
+
+    private static int hiddenState(@NonNull String id) {
+        return org.telegram.utils.settings.SettingsPreferences.get().getInt(hiddenKey(id), HIDDEN_NEW);
+    }
+
+    private void setHiddenState(@NonNull String id, int state) {
+        diagnostics.log("4K 60: camera=" + id + ", state=" + state);
+        org.telegram.utils.settings.SettingsPreferences.get().edit().putInt(hiddenKey(id), state).apply();
+    }
+
+    private static boolean isHidden60(@NonNull CameraSelection selection) {
+        return selection.characteristics != null && selection.recordingSize != null
+                && selection.frameRate == RoundVideoSession.FrameRate.FPS_60
+                && shortSide(selection.recordingSize) == 2160
+                && getMinimumFrameDurationNs(selection.characteristics, selection.recordingSize) > 20_000_000L;
+    }
+
+    /** The plan for 4K at 60 frames that the camera does not promise, or null where it is not worth trying. */
+    @Nullable
+    private FrameRatePlan hidden60(
+            @NonNull String id,
+            @NonNull CameraCharacteristics camera,
+            @NonNull Size[] sizes,
+            @Nullable Range<Integer>[] ranges
+    ) {
+        if (outputResolution != RoundVideoSession.OutputResolution.P2160 || ranges == null) return null;
+        int state = hiddenState(id);
+        if (!hiddenTesting && (state == HIDDEN_TEST || state == HIDDEN_TEST_UNSTEADY)) {
+            // the app was closed in the middle of the check
+            state = state == HIDDEN_TEST ? HIDDEN_NEW_UNSTEADY : HIDDEN_NO;
+            setHiddenState(id, state);
+        }
+        if (state == HIDDEN_NO) return null;
+        if (state != HIDDEN_WORKS && state != HIDDEN_WORKS_UNSTEADY) {
+            // Nothing can be checked while the recording is going on.
+            final Integer lens = camera.get(CameraCharacteristics.LENS_FACING);
+            final int wanted = requestedFacing == RoundVideoSession.CameraFacing.FRONT
+                    ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK;
+            if (lens == null || lens != wanted || encoderFrameRate != 0 || recorder != null && recorder.isStarted()) return null;
+        }
+        final Range<Integer> locked = new Range<>(60, 60);
+        final Size size = new Size(3840, 2160);
+        if (!Arrays.asList(ranges).contains(locked) || !Arrays.asList(sizes).contains(size)) return null;
+        try {
+            if (new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).findEncoderForFormat(
+                    RoundVideoCodecRecorder.createVideoEncoderFormat(outputSize, videoBitrate, 60)) == null) {
+                return null;
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return new FrameRatePlan(RoundVideoSession.FrameRate.FPS_60, locked, new OutputPair(size, requestedCameraResolution, 2160));
+    }
+
+    private void startHiddenTest() {
+        stopHiddenTest(false);
+        final CameraSelection selection = captureSelection();
+        if (!isHidden60(selection) || recorder != null && recorder.isStarted()) return;
+        final int state = hiddenState(selection.id);
+        if (state == HIDDEN_WORKS || state == HIDDEN_WORKS_UNSTEADY || state == HIDDEN_NO) return;
+        final boolean unsteady = systemStabilizationMode(selection) == CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF;
+        setHiddenState(selection.id, unsteady ? HIDDEN_TEST_UNSTEADY : HIDDEN_TEST);
+        hiddenTesting = true;
+        hiddenFrames = 0;
+        final Handler handler = cameraHandler;
+        if (handler != null) handler.postDelayed(hiddenTimeoutRunnable, HIDDEN_TIMEOUT_MS);
+    }
+
+    /** @param undecided the recording was ended before the answer: next time from the same place */
+    private void stopHiddenTest(boolean undecided) {
+        final Handler handler = cameraHandler;
+        if (handler != null) handler.removeCallbacks(hiddenTimeoutRunnable);
+        if (hiddenTesting && undecided && cameraId != null) {
+            setHiddenState(cameraId, hiddenState(cameraId) == HIDDEN_TEST ? HIDDEN_NEW : HIDDEN_NEW_UNSTEADY);
+        }
+        hiddenTesting = false;
+    }
+
+    private void checkHiddenFrame(@Nullable Long timestampNs) {
+        if (!hiddenTesting || timestampNs == null || stopping) return;
+        hiddenFrames++;
+        if (hiddenFrames == HIDDEN_SKIP) hiddenStartNs = timestampNs;
+        if (hiddenFrames != HIDDEN_SKIP + HIDDEN_COUNT) return;
+        final float fps = HIDDEN_COUNT * 1_000_000_000f / Math.max(1L, timestampNs - hiddenStartNs);
+        diagnostics.log("4K 60: measured=" + fps);
+        if (fps < 50f) {
+            fallbackTo30Fps("4K 60: the camera gives " + fps, null);
+            return;
+        }
+        setHiddenState(cameraId, hiddenState(cameraId) == HIDDEN_TEST ? HIDDEN_WORKS : HIDDEN_WORKS_UNSTEADY);
+        stopHiddenTest(false);
+        if (firstFrameReceived) startRecordingAfterFirstFrame();
+    }
+
+    /** The camera has refused. Returns whether it is worth asking again without the stabilization of the driver. */
+    private boolean refuseHidden() {
+        final CameraSelection selection = captureSelection();
+        if (!isHidden60(selection)) return false;
+        final int state = hiddenState(selection.id);
+        stopHiddenTest(false);
+        if (state == HIDDEN_WORKS || state == HIDDEN_WORKS_UNSTEADY) return false; // it did work, so only this time
+        final boolean again = systemStabilizationMode(selection) != CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF;
+        setHiddenState(selection.id, again ? HIDDEN_NEW_UNSTEADY : HIDDEN_NO);
+        return again;
+    }
+
     private final org.telegram.utils.recorder.audio.VoiceChanger.Keeper voice;
 
     RoundVideoCameraController(
@@ -1225,6 +1351,13 @@ final class RoundVideoCameraController {
                 );
                 return;
             }
+            if (hiddenTesting && active && !stopping && cameraDevice == device) {
+                refuseHidden();
+                frontSelection = null;
+                backSelection = null;
+                closeAllAndReopen("4K 60 broke the camera", null);
+                return;
+            }
             if (cameraDevice == device) {
                 closeCaptureSession();
                 cameraDevice = null;
@@ -1592,6 +1725,7 @@ final class RoundVideoCameraController {
                     captureSession = session;
                     stabilizationCheckFrames = 0;
                     tunedSessionPending = false;
+                    startHiddenTest();
                     try {
                         activeFacing = selectedFacing;
                         repeatingBuilder = createRepeatingRequestBuilder(true);
@@ -1701,7 +1835,7 @@ final class RoundVideoCameraController {
             };
 
     private void startRecordingAfterFirstFrame() {
-        if (!active || captureSession == null || recorder == null || recorder.isStarted()) return;
+        if (hiddenTesting || !active || captureSession == null || recorder == null || recorder.isStarted()) return;
         try {
             RoundVideoCodecRecorder currentRecorder = recorder;
             commonStartRecorder = currentRecorder;
@@ -1879,7 +2013,8 @@ final class RoundVideoCameraController {
      * is built on. The stronger mode covers every stream, the older one only the recorded ones.
      */
     private int systemStabilizationMode(@NonNull CameraSelection selection) {
-        if (!stabilizationEnabled || stabilizationNotApplied.contains(stabilizationKey(selection))) {
+        if (!stabilizationEnabled || stabilizationNotApplied.contains(stabilizationKey(selection))
+                || isHidden60(selection) && isUnsteady(hiddenState(selection.id))) {
             return CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF;
         }
         final int[] modes = selection.characteristics.get(
@@ -1891,6 +2026,10 @@ final class RoundVideoCameraController {
         return contains(modes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
                 ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
                 : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF;
+    }
+
+    private static boolean isUnsteady(int state) {
+        return state == HIDDEN_NEW_UNSTEADY || state == HIDDEN_WORKS_UNSTEADY || state == HIDDEN_TEST_UNSTEADY;
     }
 
     private static String stabilizationKey(@NonNull CameraSelection selection) {
@@ -1992,6 +2131,8 @@ final class RoundVideoCameraController {
                     checkLens(result);
                     verifyTorchResult(request, result);
                     Long timestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP);
+                    checkHiddenFrame(timestampNs);
+                    if (session != captureSession) return;
                     if (timestampNs == null || timestampNs <= captureFpsLastTimestampNs) return;
                     long callbackNs = SystemClock.elapsedRealtimeNanos();
                     if (captureFpsFirstTimestampNs == 0L) {
@@ -2543,7 +2684,8 @@ final class RoundVideoCameraController {
         if (requestedFrameRate != RoundVideoSession.FrameRate.FPS_60) return;
         boolean front = supports60FpsForFacing(RoundVideoSession.CameraFacing.FRONT);
         boolean back = supports60FpsForFacing(RoundVideoSession.CameraFacing.BACK);
-        force30Fps = !front || !back;
+        // LuxGram: 4K at 60 is so rare that one camera is enough, the other one goes on at 30.
+        force30Fps = outputResolution == RoundVideoSession.OutputResolution.P2160 ? !front && !back : !front || !back;
         diagnostics.log("60 fps session capability: front=" + front
                 + ", back=" + back
                 + ", selected=" + (force30Fps ? 30 : 60));
@@ -2721,6 +2863,12 @@ final class RoundVideoCameraController {
                     + Arrays.toString(ranges));
         }
 
+        final FrameRatePlan hidden = hidden60(id, cameraCharacteristics, sizes, ranges);
+        if (hidden != null) {
+            diagnostics.log("fps selection: id=" + id + ", 4K 60 without a promise, state=" + hiddenState(id));
+            return hidden;
+        }
+
         Range<Integer> fallbackRange = findBestFpsRange(ranges, 30);
         diagnostics.log("fps selection: id=" + id
                 + ", requested=" + targetFps
@@ -2767,6 +2915,14 @@ final class RoundVideoCameraController {
             ));
             return;
         }
+        if (refuseHidden()) {
+            diagnostics.log("4K 60: once more without the stabilization of the driver, reason=" + reason);
+            closeCaptureSession();
+            if (glProcessor != null) glProcessor.setStabilizerGeometry(false, stabilizerGeometry(captureSelection()));
+            final Handler handler = cameraHandler;
+            if (active && handler != null) handler.post(this::createCaptureSession);
+            return;
+        }
         if (frameRateFallbackAttempted) {
             reportError(error != null
                     ? error
@@ -2774,6 +2930,7 @@ final class RoundVideoCameraController {
             return;
         }
         frameRateFallbackAttempted = true;
+        firstFrameReceived = false; // the pipeline is made anew and will tell about its own
         force30Fps = true;
         closeCaptureSession();
         OutputPair pair = regularFallbackPair;
@@ -2940,6 +3097,7 @@ final class RoundVideoCameraController {
         cancelCommonStartWait();
         Handler handler = cameraHandler;
         if (handler != null) handler.removeCallbacks(firstFrameTimeoutRunnable);
+        stopHiddenTest(true);
         switchingCamera = false;
         afterClose = AfterClose.NONE;
         // Opens still in flight are superseded: their devices are closed when they arrive.

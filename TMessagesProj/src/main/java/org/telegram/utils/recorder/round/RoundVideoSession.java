@@ -34,10 +34,12 @@ public final class RoundVideoSession {
 
     /** Square resolution written by the video encoder. */
     public enum OutputResolution {
-        /** LuxGram: 2160 x 2160 output, 30 fps on most cameras. */
+        /** LuxGram: 2160 x 2160 output; 60 fps only where the camera gives it, see hidden60 in the controller. */
         P2160(2160),
         /** LuxGram: 1080 x 1080 output. */
         P1080(1080),
+        /** LuxGram: 720 x 720 output, only for squares. */
+        P720(720),
         /** LuxGram: 640 x 640 output, the largest that Telegram keeps round. */
         P640(640),
         /** 480 x 480 output. */
@@ -103,8 +105,9 @@ public final class RoundVideoSession {
     public static int getSourceBitrate(@NonNull OutputResolution resolution, @NonNull FrameRate frameRate) {
         final boolean fast = frameRate == FrameRate.FPS_60;
         switch (resolution) {
-            case P2160: return 50_000_000;
+            case P2160: return fast ? 70_000_000 : 50_000_000;
             case P1080: return fast ? 20_000_000 : 14_000_000;
+            case P720:  return fast ? 10_000_000 : 7_000_000;
             case P640:  return fast ? 8_000_000 : 6_000_000;
             case P480:  return fast ? 5_000_000 : 3_500_000;
             default:    return fast ? 3_000_000 : 2_000_000;

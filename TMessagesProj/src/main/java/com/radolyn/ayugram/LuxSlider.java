@@ -65,6 +65,11 @@ public abstract class LuxSlider extends View {
     /** This camera can do it. */
     protected abstract boolean isSupported();
 
+    /** The number is not the standard one. */
+    protected boolean isChanged() {
+        return position() != origin();
+    }
+
     /** It follows the value at once and doesn't catch up with it. */
     protected boolean isMoving() {
         return dragging;
@@ -153,7 +158,7 @@ public abstract class LuxSlider extends View {
     protected void onDraw(Canvas canvas) {
         final float shown = usable.set(isUsable());
         painter.draw(canvas, getWidth() / 2f, getHeight() / 2f, getWidth(), shownPosition.set(position(), isMoving()),
-                shownOrigin.set(origin()), label(), position() != origin(), shown);
+                shownOrigin.set(origin()), label(), isChanged(), shown);
     }
 
     @Override
@@ -181,7 +186,7 @@ public abstract class LuxSlider extends View {
     abstract static class Painter {
 
         private static final int SIDE = 36, END = 46;
-        private static final int WHITE = 0xFFFFFFFF, ACCENT = 0xFFFFC83D;
+        protected static final int WHITE = 0xFFFFFFFF, ACCENT = 0xFFFFC83D;
 
         protected final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -215,6 +220,18 @@ public abstract class LuxSlider extends View {
             final float left = x + dp(42), track = track(width), standard = left + track * origin, thumb = left + track * position;
             picture(canvas, x + dp(22), cy, false, position < origin - 0.01f ? ACCENT : WHITE, alpha);
             picture(canvas, left + track + dp(18), cy, true, position > origin + 0.01f ? ACCENT : WHITE, alpha);
+            scale(canvas, left, track, standard, thumb, cy, alpha);
+            text.setColor(changed ? ACCENT : WHITE);
+            text.setAlpha((int) (255 * alpha));
+            final float room = dp(END - 10), wide = text.measureText(label), center = x + full - dp(END) / 2f - dp(1);
+            canvas.save();
+            if (wide > room) canvas.scale(room / wide, room / wide, center, cy);
+            canvas.drawText(label, center - wide / 2f, cy - (text.ascent() + text.descent()) / 2f, text);
+            canvas.restore();
+        }
+
+        /** The line, the mark on it and what the finger moves. */
+        protected void scale(Canvas canvas, float left, float track, float standard, float thumb, float cy, float alpha) {
             final float thick = dpf2(1.5f);
             fill(WHITE, 0x55, alpha);
             canvas.drawRoundRect(left, cy - thick, left + track, cy + thick, thick, thick, paint);
@@ -223,13 +240,6 @@ public abstract class LuxSlider extends View {
             canvas.drawRoundRect(Math.min(standard, thumb), cy - thick, Math.max(standard, thumb), cy + thick, thick, thick, paint);
             fill(WHITE, 0xFF, alpha);
             canvas.drawCircle(thumb, cy, dpf2(8f), paint);
-            text.setColor(changed ? ACCENT : WHITE);
-            text.setAlpha((int) (255 * alpha));
-            final float room = dp(END - 10), wide = text.measureText(label), center = x + full - dp(END) / 2f - dp(1);
-            canvas.save();
-            if (wide > room) canvas.scale(room / wide, room / wide, center, cy);
-            canvas.drawText(label, center - wide / 2f, cy - (text.ascent() + text.descent()) / 2f, text);
-            canvas.restore();
         }
 
         protected final void fill(int color, int opacity, float alpha) {
