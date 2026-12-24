@@ -74,7 +74,7 @@ public class AyuSettingsActivity extends LuxFragment {
         final boolean hidden = AyuConfig.isGhostModeActive();
         ghost.set(t("Ghost", "Призрак"), hidden ? t("on", "включён") : t("off", "выключен"), hidden);
         quality.set(t("Photos and videos", "Фото и видео"), AyuConfig.sendOriginalQuality ? t("OS, original", "OS, без сжатия") : t("compressed", "со сжатием"), AyuConfig.sendOriginalQuality);
-        privacy.set(t("Date and place", "Дата и место"), t("are removed", "удаляются"), true);
+        privacy.set(t("Date and place", "Дата и место"), AyuConfig.removeMetadata ? t("are removed", "удаляются") : t("stay", "остаются"), AyuConfig.removeMetadata);
     }
 
     /** A small card with something important that is on or off. */

@@ -105,6 +105,7 @@ public class LuxPageActivity extends LuxFragment {
     }
 
     private LuxPreview preview, messages;
+    private LuxTick metadata;
     private LuxTiles silent, mark, doubleTap, seek, voices;
     private LuxColors colors;
     private LuxStyles styles;
@@ -188,7 +189,10 @@ public class LuxPageActivity extends LuxFragment {
                         }));
                 break;
             case MEDIA:
-                preview = own(new LuxPreview.Sending(context, resources));
+                metadata = own(new LuxTick(context, resources, t("Remove metadata", "Удалять метаданные"), AyuConfig.removeMetadata, on -> {
+                    AyuConfig.setRemoveMetadata(on);
+                    changed();
+                }));
                 seek = own(tiles(context, LuxChoice.SEEK, t("How far the round buttons under a video and a double tap on its edge move it. The gear under a video has the same.",
                         "На сколько перескочит видео от круглых кнопок под ним и от двойного нажатия у края. То же самое есть в шестерёнке под видео."), 5)
                         .fill(null, new String[]{"5", "10", "15", "30", "60"}, LuxChoice.SEEK.names(), null, pick(LuxChoice.SEEK)));
@@ -525,13 +529,16 @@ public class LuxPageActivity extends LuxFragment {
     }
 
     private void fillMedia(ArrayList<UItem> items) {
-        items.add(card(preview));
-        gap(items);
-
         header(items, "Sending", "Отправка");
         items.add(LuxRow.check(ROW_ORIGINAL, R.drawable.msg_photos, get(AyuStrings.SEND_ORIGINAL), get(AyuStrings.SEND_ORIGINAL_INFO), AyuConfig.sendOriginalQuality));
-        info(items, "The date, the place, the phone model and the date in the file name are always removed from photos and videos, also when they are sent as files. The picture and the sound stay untouched. Your own files in the gallery don't change.",
-                "Дата, место съёмки, модель телефона и дата в имени файла всегда удаляются из фото и видео, даже если отправлять их файлом. Картинка и звук остаются нетронутыми. Сами снимки в галерее не меняются.");
+        items.add(card(metadata));
+        if (AyuConfig.removeMetadata) {
+            info(items, "The date, the place and the phone model go away, also from files. The picture stays untouched.",
+                    "Дата, место съёмки и модель телефона удаляются, из файлов тоже. Сама картинка не меняется.");
+        } else {
+            info(items, "Now the people you write to can see when, where and with what phone it was taken, if it goes as a file.",
+                    "Сейчас в файле видно, когда, где и на какой телефон снято фото или видео.");
+        }
 
         header(items, "Voice", "Голос");
         items.add(card(voices));

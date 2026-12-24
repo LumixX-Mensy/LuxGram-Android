@@ -11934,9 +11934,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (!info.original || info.path == null || info.searchImage != null || info.ttl != 0 || info.hasMediaSpoilers || info.stars > 0) {
             return false;
         }
-        if (info.originalPhotoEntry != null || !TextUtils.isEmpty(info.imagePath)) {
-            return false; // edited: there is no original any more, it goes as a photo
-        }
         if (info.isLivePhoto) {
             return true;
         }
@@ -11945,8 +11942,26 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     }
 
     private static boolean prepareOriginalPhoto(SendingMediaInfo info) {
+        final boolean edited = info.originalPhotoEntry != null || !TextUtils.isEmpty(info.imagePath);
         String path = info.path;
-        if (info.isLivePhoto && info.discardLivePhoto && info.livePhotoVideoOffset > 0) {
+        if (edited) {
+            // an edited photo has to be drawn again, so it is drawn as large as the original
+            path = !TextUtils.isEmpty(info.imagePath) ? info.imagePath : info.path;
+            if (info.originalPhotoEntry != null) {
+                for (int side : new int[]{4096, AndroidUtilities.getPhotoSize(true)}) {
+                    try {
+                        info.originalPhotoEntry.rebuildPhoto(true, side);
+                        if (info.originalPhotoEntry.imagePath != null) {
+                            path = info.originalPhotoEntry.imagePath;
+                            break;
+                        }
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                }
+            }
+            path = com.radolyn.ayugram.SafeMedia.unnamed(path); // the app calls such files "-2147483648_-210045.jpg"
+        } else if (info.isLivePhoto && info.discardLivePhoto && info.livePhotoVideoOffset > 0) {
             // the same photo without its video part, not a byte of the picture changes
             final File source = new File(info.path);
             final File folder = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), "os_" + SharedConfig.getLastLocalId());

@@ -302,7 +302,7 @@ public class FileUploadOperation {
 //                    throw new FileLog.IgnoreSentException("trying to upload internal file");
 //                }
                 // LuxGram: whatever is uploaded, the date and the place stay on the phone. A video that is still being converted has none.
-                stream = estimatedSize != 0 ? new RandomAccessFile(cacheFile, "r") : com.radolyn.ayugram.MediaCleaner.open(cacheFile);
+                stream = estimatedSize != 0 ? new RandomAccessFile(cacheFile, "r") : com.radolyn.ayugram.SafeMedia.open(cacheFile);
                 boolean isInternalFile = false;
                 try {
                     @SuppressLint("DiscouragedPrivateApi") Method getInt = FileDescriptor.class.getDeclaredMethod("getInt$");
@@ -353,7 +353,7 @@ public class FileUploadOperation {
                 calcTotalPartsCount();
                 readBuffer = new byte[uploadChunkSize];
 
-                fileKey = Utilities.MD5(uploadingFilePath + (isEncrypted ? "enc" : ""));
+                fileKey = Utilities.MD5(uploadingFilePath + (isEncrypted ? "enc" : "") + (com.radolyn.ayugram.AyuConfig.removeMetadata ? "" : "raw"));
                 long fileSize = preferences.getLong(fileKey + "_size", 0);
                 uploadStartTime = (int)(System.currentTimeMillis() / 1000);
                 boolean rewrite = false;

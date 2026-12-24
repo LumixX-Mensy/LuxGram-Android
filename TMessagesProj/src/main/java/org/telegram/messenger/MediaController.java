@@ -942,12 +942,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
         /**
          * LuxGram: a photo with a timer, a blur or a price can only go as a photo, not as a file.
-         * An edited one is drawn again and is no original any more: it goes as a photo in HD, without the name of a file.
+         * An edited one keeps the full size and goes as a file too, named just "photo.jpg".
          */
         @Override
         public boolean isOriginalQuality() {
             return super.isOriginalQuality()
-                    && (isVideo && !isLivePhoto() || ttl == 0 && !hasSpoiler && starsAmount == 0 && imagePath == null);
+                    && (isVideo && !isLivePhoto() || ttl == 0 && !hasSpoiler && starsAmount == 0);
         }
 
         public void rebuildPhoto(boolean highQuality) {

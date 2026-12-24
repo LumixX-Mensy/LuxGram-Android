@@ -25,6 +25,8 @@ public final class SafeMedia {
     private static final Pattern DATE = Pattern.compile(
             "(?<!\\d)(19|20)\\d\\d[-_. ]?(0[1-9]|1[0-2])[-_. ]?(0[1-9]|[12]\\d|3[01])(?!\\d)|(?<!\\d)20\\d{12}(?!\\d)|(?<!\\d)1[3-9]\\d{8}(\\d{3})?(?!\\d)");
 
+    private static final java.util.concurrent.atomic.AtomicInteger NEXT = new java.util.concurrent.atomic.AtomicInteger();
+
     private SafeMedia() {}
 
     /**
@@ -33,8 +35,8 @@ public final class SafeMedia {
      *         null when it could not be cleaned: it stays on the phone, and the user is told so.
      */
     public static String prepare(String path) {
-        if (path == null) {
-            return null;
+        if (path == null || !AyuConfig.removeMetadata) {
+            return path;
         }
         final File source = new File(path);
         if (!source.isFile()) {
@@ -87,6 +89,7 @@ public final class SafeMedia {
 
     /** For a file made by the app itself, such as the video part of a live photo. */
     public static void cleanInPlace(File file) throws java.io.IOException {
+        if (!AyuConfig.removeMetadata) return;
         final File part = new File(file.getPath() + ".part");
         try {
             if (MediaCleaner.clean(file, part) && !part.renameTo(file)) {
@@ -94,6 +97,19 @@ public final class SafeMedia {
             }
         } finally {
             part.delete();
+        }
+    }
+
+    /** What is read when a file is uploaded. */
+    public static java.io.RandomAccessFile open(File file) throws java.io.IOException {
+        return AyuConfig.removeMetadata ? MediaCleaner.open(file) : new java.io.RandomAccessFile(file, "r");
+    }
+
+    static void forgetSent() {
+        for (int account = 0; account < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            if (org.telegram.messenger.UserConfig.getInstance(account).isClientActivated()) {
+                org.telegram.messenger.MessagesStorage.getInstance(account).clearSentMedia();
+            }
         }
     }
 
@@ -108,11 +124,26 @@ public final class SafeMedia {
         return (photo ? "photo" : "video") + extension;
     }
 
+    /** The same picture, called just "photo.jpg", for one that the app has drawn itself. */
+    public static String unnamed(String path) {
+        try {
+            final File source = new File(path);
+            final int dot = path.lastIndexOf('.');
+            final String extension = dot > path.lastIndexOf('/') ? path.substring(dot).toLowerCase(Locale.ROOT) : ".jpg";
+            final File target = new File(newFolder(), "photo" + extension);
+            MediaCleaner.copy(source, target, source.length());
+            return target.getAbsolutePath();
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return path;
+        }
+    }
+
     /** A new folder for a file the app makes to send it. It is emptied together with the cleaned copies. */
     static File newFolder() throws java.io.IOException {
         final File cache = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
         removeOld(cache);
-        final File folder = new File(cache, FOLDER + "file_" + System.currentTimeMillis());
+        final File folder = new File(cache, FOLDER + "file_" + System.currentTimeMillis() + "_" + NEXT.incrementAndGet()); // photos of an album are made at once
         if (!folder.isDirectory() && !folder.mkdirs()) {
             throw new java.io.IOException("folder");
         }

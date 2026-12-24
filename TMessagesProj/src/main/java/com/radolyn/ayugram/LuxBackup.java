@@ -44,7 +44,7 @@ public final class LuxBackup {
     private static final List<String> SWITCHES = Arrays.asList(
             "sendReadPackets", "sendOnlinePackets", "sendUploadProgress", "sendReadStories", "markReadAfterSend",
             "saveDeletedMessages", "saveMessagesHistory", "disableAds", "regexFiltersEnabled", "regexFiltersInChats",
-            "regexFiltersCaseInsensitive", "sendOriginalQuality", "checkUpdates", "channelTab",
+            "regexFiltersCaseInsensitive", "sendOriginalQuality", "removeMetadata", "checkUpdates", "channelTab",
             "lux_round_stabilization", "lux_round_square", "lux_round_info", "lux_round_exposure", "lux_round_zoom", "round_video_composition");
     private static final List<String> NAMES = Arrays.asList(
             "lux_round_output_resolution", "lux_round_camera_resolution", "lux_round_frame_rate", "round_video_last_camera");

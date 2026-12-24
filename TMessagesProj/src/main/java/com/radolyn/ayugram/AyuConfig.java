@@ -43,6 +43,9 @@ public final class AyuConfig {
     /** "OS": photos and videos leave the phone as the original file unless SD or HD is chosen. */
     public static volatile boolean sendOriginalQuality = preferences.getBoolean("sendOriginalQuality", true);
 
+    /** The date, the place and the name of the phone stay here, see {@link SafeMedia}. */
+    public static volatile boolean removeMetadata = preferences.getBoolean("removeMetadata", true);
+
     /** Looks for a new LuxGram when the app is opened, see {@link LuxUpdate}. */
     public static volatile boolean checkUpdates = preferences.getBoolean("checkUpdates", true);
 
@@ -85,6 +88,10 @@ public final class AyuConfig {
     public static void setSaveDeletedMessages(boolean value) { saveDeletedMessages = save("saveDeletedMessages", value); }
     public static void setSaveMessagesHistory(boolean value) { saveMessagesHistory = save("saveMessagesHistory", value); }
     public static void setSendOriginalQuality(boolean value) { sendOriginalQuality = save("sendOriginalQuality", value); }
+    public static void setRemoveMetadata(boolean value) {
+        removeMetadata = save("removeMetadata", value);
+        SafeMedia.forgetSent(); // a file that has gone the other way is not used again
+    }
     public static void setDisableAds(boolean value) { disableAds = save("disableAds", value); }
     public static void setCheckUpdates(boolean value) { checkUpdates = save("checkUpdates", value); }
     public static void setChannelTab(boolean value) { channelTab = save("channelTab", value); }

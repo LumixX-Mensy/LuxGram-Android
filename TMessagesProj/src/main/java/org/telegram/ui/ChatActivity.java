@@ -13414,6 +13414,9 @@ public class ChatActivity extends BaseFragment implements
                                     info.stars = photoEntry.starsAmount;
                                     info.highQuality = !isStickerMode && photoEntry.isHighQuality();
                                     info.original = !isStickerMode && photoEntry.isOriginalQuality();
+                                    if (info.original && isVideo && photoEntry.isLivePhoto() && photoEntry.imagePath != null) {
+                                        info.originalPhotoEntry = photoEntry.clone();
+                                    }
                                     photos.add(info);
                                     photoEntry.reset();
                                 }
@@ -21169,7 +21172,7 @@ public class ChatActivity extends BaseFragment implements
                 info.canDeleteAfter = entry.canDeleteAfter;
                 info.highQuality = entry.isHighQuality();
                 info.original = entry.isOriginalQuality();
-                if (info.highQuality && !entry.isVideo && entry.imagePath != null) {
+                if (entry.imagePath != null && (info.original || info.highQuality && !entry.isVideo)) {
                     info.originalPhotoEntry = entry.clone();
                 }
                 photos.add(info);
