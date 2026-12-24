@@ -63,14 +63,16 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                         }));
 
         final RoundVideoSession.OutputResolution[] sizes = RoundVideoSession.OutputResolution.values();
-        final String[] sizeNames = new String[sizes.length];
+        final String[] sizeNames = new String[sizes.length], sizeLabels = new String[sizes.length];
         for (int i = 0; i < sizes.length; i++) {
             sizeNames[i] = resolutionLabel(sizes[i]);
+            sizeLabels[i] = sizes[i] == RoundVideoSession.OutputResolution.P640 ? t("best", "лучшее") : " ";
         }
         resolution = own(new LuxTiles(context, getResourceProvider(), t("Resolution", "Разрешение"),
-                t("The larger the number, the more details.", "Чем больше число, тем больше деталей на видео."), 5,
+                t("The larger the number, the more details. 640p is recommended for circles: Telegram doesn't show them larger, so there is no point in more. For squares more makes sense.",
+                        "Чем больше число, тем больше деталей на видео. Для кружочков рекомендуется 640p: крупнее Telegram их не показывает, выше ставить смысла нет. Для квадратов больше имеет смысл."), 5,
                 () -> SharedSettings.roundVideoOutputResolution.get().ordinal())
-                .fill(null, sizeNames, null, null, answer -> {
+                .fill(null, sizeNames, sizeLabels, null, answer -> {
                     SharedSettings.roundVideoOutputResolution.set(sizes[answer]);
                     changed();
                 }));
@@ -86,8 +88,8 @@ public class RoundVideoSettingsActivity extends LuxFragment {
 
         final String mbps = t("Mbps", "Мбит/с");
         bitrate = own(new LuxTiles(context, getResourceProvider(), t("Bitrate", "Битрейт"),
-                t("How much data each second of the video gets. “Max” is as much as the phone's own camera gives.",
-                        "Сколько данных достаётся каждой секунде видео. «Макс.» даёт столько же, сколько родная камера телефона."), 4,
+                t("How much data each second of the video gets: more is cleaner, but heavier. 4 Mbps is recommended: at 640p the eye sees no difference above it, and the video is sent faster. For 1080p take 12, for 4K “Max”, as much as the phone's own camera gives.",
+                        "Сколько данных достаётся каждой секунде видео: больше значит чище, но тяжелее. Рекомендуется 4 Мбит/с: на 640p выше разницы уже не видно, а отправка быстрее. Для 1080p бери 12, для 4K «Макс.», это столько же, сколько у родной камеры."), 4,
                 () -> {
                     for (int i = 0; i < BITRATES.length; i++) {
                         if (BITRATES[i] == SharedSettings.roundVideoVideoBitrate.get()) return i;
@@ -95,7 +97,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                     return 0;
                 })
                 .fill(null, new String[]{t("Max", "Макс."), "20", "12", "8", "4", "2", "1.2", "0.75"},
-                        new String[]{t("like the camera", "как у камеры"), mbps, mbps, mbps, mbps, mbps, mbps, mbps}, null, answer -> {
+                        new String[]{t("like the camera", "как у камеры"), mbps, mbps, mbps, t("best", "лучший"), mbps, mbps, mbps}, null, answer -> {
                             SharedSettings.roundVideoVideoBitrate.set(BITRATES[answer]);
                             changed();
                         }));

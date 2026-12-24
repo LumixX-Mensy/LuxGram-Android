@@ -61,6 +61,9 @@ public final class LuxVideoPanel extends FrameLayout {
         /** @return false if there is nothing left in this direction */
         boolean seek(boolean forward);
 
+        /** A button is held: the video runs at double speed or smoothly back until it is released. */
+        void hold(boolean forward, boolean held);
+
         /** The buttons are being used, so they must stay. */
         void used();
 
@@ -542,9 +545,9 @@ public final class LuxVideoPanel extends FrameLayout {
         }
     }
 
-    /** Back or forward by {@link LuxChoice#SEEK}: every tap counts at once, a held button goes on by itself. */
+    /** Back or forward by {@link LuxChoice#SEEK}: every tap counts at once, a held button plays fast or backwards. */
     private final class Seek extends Pane implements Runnable {
-        private static final int HOLD = 420, AGAIN = 260, SUM = 900;
+        private static final int HOLD = 320, AGAIN = 1000, SUM = 900;
         private static final float RING = 11.5f;
 
         private final boolean ahead;
@@ -637,10 +640,25 @@ public final class LuxVideoPanel extends FrameLayout {
         @Override
         public void run() {
             if (held) {
-                repeated = true;
-                if (go()) {
-                    postDelayed(this, AGAIN);
+                if (!repeated) {
+                    repeated = true;
+                    sum = 0;
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    host.hold(ahead, true);
                 }
+                host.used();
+                postDelayed(this, AGAIN);
+            }
+        }
+
+        private void release() {
+            final boolean winding = held && repeated;
+            held = false;
+            removeCallbacks(this);
+            invalidate();
+            if (winding) {
+                host.hold(ahead, false);
+                host.used();
             }
         }
 
@@ -664,9 +682,7 @@ public final class LuxVideoPanel extends FrameLayout {
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 final boolean tap = held && !repeated && action == MotionEvent.ACTION_UP
                     && e.getX() > -dp(12) && e.getY() > -dp(12) && e.getX() < getWidth() + dp(12) && e.getY() < getHeight() + dp(12);
-                held = false;
-                removeCallbacks(this);
-                invalidate();
+                release();
                 if (tap) {
                     performClick();
                 }

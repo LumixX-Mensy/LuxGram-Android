@@ -197,7 +197,7 @@ public static VideoAds make(
         if (loading || loaded) return;
         if (com.radolyn.ayugram.AyuConfig.disableAds) return; // AyuGram
 
-        if (UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).isSponsoredDisabled()) {
+        if (UserConfig.getInstance(currentAccount).isRealPremium() && MessagesController.getInstance(currentAccount).isSponsoredDisabled()) {
             return;
         }
 
@@ -333,7 +333,7 @@ public static VideoAds make(
                     bulletin.hide();
                 }
             } else {
-                if (UserConfig.getInstance(currentAccount).isPremium()) {
+                if (UserConfig.getInstance(currentAccount).isRealPremium()) {
                     if (bulletin != null) {
                         bulletin.hide();
                         bulletin = null;
@@ -506,9 +506,9 @@ public static VideoAds make(
                 }
                 o.add(R.drawable.msg_channel, getString(R.string.SponsoredMessageSponsorReportable), () -> o.openSwipeback(info));
             }
-            if (!UserConfig.getInstance(currentAccount).isPremium() && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !ad.can_report) {
+            if (!UserConfig.getInstance(currentAccount).isRealPremium() && !MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !ad.can_report) {
                 o.add(R.drawable.msg_block2, getString(R.string.HideAd), () -> {
-                    if (UserConfig.getInstance(currentAccount).isPremium()) {
+                    if (UserConfig.getInstance(currentAccount).isRealPremium()) {
                         o.dismiss();
                         if (bulletin != null) {
                             bulletin.setCanHide(true);
@@ -533,7 +533,7 @@ public static VideoAds make(
                 if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
                     o.addGap();
                     o.add(R.drawable.msg_cancel, getString(R.string.RemoveAds), () -> {
-                        if (UserConfig.getInstance(currentAccount).isPremium()) {
+                        if (UserConfig.getInstance(currentAccount).isRealPremium()) {
                             o.dismiss();
                             if (bulletin != null) {
                                 bulletin.setCanHide(true);

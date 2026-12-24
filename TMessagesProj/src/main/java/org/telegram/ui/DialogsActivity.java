@@ -369,6 +369,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private DialogsAdapter dialogsAdapter;
         private ItemTouchHelper itemTouchhelper;
         private SwipeController swipeController;
+        private com.radolyn.ayugram.LuxDrifts drifts;
         private int selectedType;
         private PullForegroundDrawable pullForegroundDrawable;
         private RecyclerAnimationScrollHelper scrollHelper;
@@ -1989,6 +1990,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (slidingView != null && pacmanAnimation != null) {
                 pacmanAnimation.draw(canvas, slidingView.getTop() + slidingView.getMeasuredHeight() / 2);
             }
+            if (parentPage.drifts != null && animationSupportListView == null && rightFragmentOpenedProgress == 0) {
+                parentPage.drifts.drawLying(canvas);
+            }
             if (poller == null) {
                 poller = UserListPoller.getInstance(currentAccount);
             }
@@ -1999,6 +2003,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         public boolean dispatchTouchEvent(MotionEvent ev) {
             if (ev.getAction() == MotionEvent.ACTION_DOWN && ev.getY() < (getPaddingTop() + scrollYOffset)) {
                 return false;
+            }
+            if (parentPage.drifts != null) {
+                parentPage.drifts.touched(ev);
             }
 
             return super.dispatchTouchEvent(ev);
@@ -3869,7 +3876,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 currentCount = 0;
                             }
                             int totalCount = currentCount + alwaysShow.size();
-                            if ((totalCount > getMessagesController().config.dialogFiltersChatsLimitDefault.get() && !getUserConfig().isPremium()) || totalCount > getMessagesController().config.dialogFiltersChatsLimitPremium.get()) {
+                            if ((totalCount > getMessagesController().config.dialogFiltersChatsLimitDefault.get() && !getUserConfig().isPremium()) || totalCount > com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.dialogFiltersChatsLimitPremium.get())) {
                                 showDialog(new LimitReachedBottomSheet(DialogsActivity.this, fragmentView.getContext(), LimitReachedBottomSheet.TYPE_CHATS_IN_FOLDER, currentAccount, null));
                                 return;
                             }
@@ -4305,6 +4312,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.listView.setLayoutManager(viewPage.layoutManager);
             viewPage.listView.setVerticalScrollbarPosition(LocaleController.isRTL ? RecyclerListView.SCROLLBAR_POSITION_LEFT : RecyclerListView.SCROLLBAR_POSITION_RIGHT);
             viewPage.addView(viewPage.listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            if (initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect) {
+                viewPage.drifts = new com.radolyn.ayugram.LuxDrifts(context, viewPage.listView);
+                viewPage.addView(viewPage.drifts, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            }
             viewPage.listView.setOnItemClickListener((view, position, x, y) -> {
                 if (view instanceof GraySectionCell)
                     return;
@@ -8741,7 +8752,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             } else {
                 if (getUserConfig().isPremium()) {
-                    maxPinnedCount = getMessagesController().config.maxPinnedDialogsCountPremium.get();
+                    maxPinnedCount = com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.maxPinnedDialogsCountPremium.get());
                 } else {
                     maxPinnedCount = getMessagesController().config.maxPinnedDialogsCountDefault.get();
                 }
@@ -9421,7 +9432,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountDefault;
                 }
             } else {
-                maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersPinnedLimitPremium.get() : getMessagesController().config.dialogFiltersPinnedLimitDefault.get();
+                maxPinnedCount = getUserConfig().isPremium() ? com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.dialogFiltersPinnedLimitPremium.get()) : getMessagesController().config.dialogFiltersPinnedLimitDefault.get();
             }
             if (newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount) {
                 if (folderId != 0 || filter != null) {

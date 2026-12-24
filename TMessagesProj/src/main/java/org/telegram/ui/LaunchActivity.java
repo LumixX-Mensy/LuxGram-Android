@@ -8678,7 +8678,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (invoked) SecretMediaViewer.getInstance().closePhoto(true, false);
             return false;
         } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
-            if (invoked) PhotoViewer.getInstance().closePhoto(true, false);
+            if (invoked && !PhotoViewer.getInstance().luxHoldsBack()) PhotoViewer.getInstance().closePhoto(true, false);
             return false;
         } else if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
             if (invoked) ArticleViewer.getInstance().close(true, false);
@@ -8753,7 +8753,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             SecretMediaViewer.getInstance().closePhoto(true, false);
             return true;
         } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
-            PhotoViewer.getInstance().closePhoto(true, false);
+            if (!PhotoViewer.getInstance().luxHoldsBack()) PhotoViewer.getInstance().closePhoto(true, false);
             return true;
         } else if (ArticleViewer.hasInstance() && ArticleViewer.getInstance().isVisible()) {
             ArticleViewer.getInstance().close(true, false);

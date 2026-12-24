@@ -65,10 +65,18 @@ final class RoundVideoOverlayRenderer {
             "uniform samplerExternalOES sTexture;\n" +
             "uniform sampler2D bTexture;\n" +
             "uniform sampler2D mTexture;\n" +
+            "uniform float uGain;\n" + // LuxGram: the light for lenses whose driver ignores the exposure, see luxLight
+            "uniform float uSquare;\n" +
+            "vec3 luxLight(vec3 color) {\n" +
+            "    if (abs(uGain - 1.0) < 0.004) return color;\n" +
+            "    color = pow(color, vec3(2.2)) * uGain;\n" +
+            "    if (uGain > 1.0) color = color * (1.0 + color / (uGain * uGain)) / (1.0 + color);\n" +
+            "    return pow(color, vec3(1.0 / 2.2));\n" +
+            "}\n" +
             "void main() {\n" +
-            "    vec3 sharp = texture2D(sTexture, vCameraCoord.xy / vCameraCoord.z).rgb;\n" +
+            "    vec3 sharp = luxLight(texture2D(sTexture, vCameraCoord.xy / vCameraCoord.z).rgb);\n" +
             "    vec3 blurred = texture2D(bTexture, vScreenTextureCoord).rgb * 0.25;\n" +
-            "    float mask = texture2D(mTexture, vScreenTextureCoord).a;\n" +
+            "    float mask = max(uSquare, texture2D(mTexture, vScreenTextureCoord).a);\n" +
             "    gl_FragColor = vec4(mix(blurred, sharp, mask), 1.0);\n" +
             "}\n";
 
@@ -89,8 +97,16 @@ final class RoundVideoOverlayRenderer {
             "precision highp float;\n" + // LuxGram
             "varying vec3 vCameraCoord;\n" +
             "uniform samplerExternalOES sTexture;\n" +
+            "uniform float uGain;\n" + // LuxGram: the light for lenses whose driver ignores the exposure, see luxLight
+            "uniform float uSquare;\n" +
+            "vec3 luxLight(vec3 color) {\n" +
+            "    if (abs(uGain - 1.0) < 0.004) return color;\n" +
+            "    color = pow(color, vec3(2.2)) * uGain;\n" +
+            "    if (uGain > 1.0) color = color * (1.0 + color / (uGain * uGain)) / (1.0 + color);\n" +
+            "    return pow(color, vec3(1.0 / 2.2));\n" +
+            "}\n" +
             "void main() {\n" +
-            "    gl_FragColor = texture2D(sTexture, vCameraCoord.xy / vCameraCoord.z);\n" +
+            "    gl_FragColor = vec4(luxLight(texture2D(sTexture, vCameraCoord.xy / vCameraCoord.z).rgb), 1.0);\n" +
             "}\n";
 
     private static final String COPY_FRAGMENT_SHADER =
@@ -111,6 +127,14 @@ final class RoundVideoOverlayRenderer {
             "uniform vec2 sampleStepX;\n" +
             "uniform vec2 sampleStepY;\n" +
             "uniform float historyWeight;\n" +
+            "uniform float uGain;\n" + // LuxGram: the light for lenses whose driver ignores the exposure, see luxLight
+            "uniform float uSquare;\n" +
+            "vec3 luxLight(vec3 color) {\n" +
+            "    if (abs(uGain - 1.0) < 0.004) return color;\n" +
+            "    color = pow(color, vec3(2.2)) * uGain;\n" +
+            "    if (uGain > 1.0) color = color * (1.0 + color / (uGain * uGain)) / (1.0 + color);\n" +
+            "    return pow(color, vec3(1.0 / 2.2));\n" +
+            "}\n" +
             "void main() {\n" +
             "    vec2 vTextureCoord = vCameraCoord.xy / vCameraCoord.z;\n" +
             "    vec3 current = texture2D(sTexture, vTextureCoord).rgb * 0.25;\n" +
@@ -122,6 +146,7 @@ final class RoundVideoOverlayRenderer {
             "            + texture2D(sTexture, vTextureCoord + sampleStepX - sampleStepY).rgb\n" +
             "            + texture2D(sTexture, vTextureCoord - sampleStepX + sampleStepY).rgb\n" +
             "            + texture2D(sTexture, vTextureCoord - sampleStepX - sampleStepY).rgb) * 0.0625;\n" +
+            "    current = luxLight(current);\n" +
             "    vec3 history = texture2D(hTexture, vScreenTextureCoord).rgb;\n" +
             "    float difference = dot(abs(current - history), vec3(0.333333));\n" +
             "    float motion = smoothstep(0.035, 0.18, difference);\n" +
@@ -148,6 +173,7 @@ final class RoundVideoOverlayRenderer {
             "uniform float oldBlurMix;\n" +
             "uniform float newBlur;\n" +
             "uniform float mixValue;\n" +
+            "uniform float uSquare;\n" +
             "vec4 sampleOldFrame() {\n" +
             "    vec2 x = vec2(oldBlurStep.x, 0.0);\n" +
             "    vec2 diagonalUp = vec2(oldBlurStep.x * 0.5, oldBlurStep.y * 0.8660254);\n" +
@@ -168,7 +194,7 @@ final class RoundVideoOverlayRenderer {
             "    vec3 camera = mix(oldFrame.rgb, newFrame.rgb, mixValue);\n" +
             "    vec3 background = mix(texture2D(oldBackground, vTextureCoord).rgb,\n" +
             "            texture2D(newBackground, vTextureCoord).rgb, mixValue) * 0.25;\n" +
-            "    float mask = texture2D(maskTexture, vTextureCoord).a;\n" +
+            "    float mask = max(uSquare, texture2D(maskTexture, vTextureCoord).a);\n" +
             "    gl_FragColor = vec4(mix(background, camera, mask), 1.0);\n" +
             "}\n";
 
@@ -344,6 +370,15 @@ final class RoundVideoOverlayRenderer {
         GLES20.glEnableVertexAttribArray(1);
     }
 
+    private float gain = 1f, wantedGain = 1f;
+    private boolean square;
+
+    /** LuxGram: how much brighter the picture has to become, and whether its corners are seen. */
+    void setLight(float wantedGain, boolean square) {
+        this.wantedGain = wantedGain;
+        this.square = square;
+    }
+
     void render(
             int cameraTexture,
             @NonNull float[] textureMatrix,
@@ -352,7 +387,11 @@ final class RoundVideoOverlayRenderer {
             int outputHeight
     ) {
         GLES20.glDisable(GLES20.GL_BLEND);
-        if (compositionEnabled) {
+        gain += (wantedGain - gain) * 0.25f;
+        if (compositionEnabled && square) {
+            historyValid = false;
+        }
+        if (compositionEnabled && !square) {
             renderTemporalBackground(
                     cameraTexture,
                     textureMatrix,
@@ -477,6 +516,7 @@ final class RoundVideoOverlayRenderer {
         );
         GLES20.glUniform1f(transitionProgram.newBlurHandle, newBlur);
         GLES20.glUniform1f(transitionProgram.mixHandle, mix);
+        GLES20.glUniform1f(transitionProgram.squareHandle, square ? 1f : 0f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
     }
 
@@ -764,6 +804,8 @@ final class RoundVideoOverlayRenderer {
                 selectedTextureBuffer
         );
         GLES20.glUniformMatrix4fv(program.textureMatrixHandle, 1, false, textureMatrix, 0);
+        GLES20.glUniform1f(program.gainHandle, gain);
+        GLES20.glUniform1f(program.squareHandle, square ? 1f : 0f);
     }
 
     private void bindProgram(Program program, int textureOffset, int vertexOffset) {
@@ -1068,9 +1110,12 @@ final class RoundVideoOverlayRenderer {
 
     private static class CameraProgram extends Program {
         final int textureMatrixHandle;
+        final int gainHandle, squareHandle;
 
         CameraProgram(String fragmentShaderSource) {
             super(CAMERA_VERTEX_SHADER, fragmentShaderSource);
+            gainHandle = GLES20.glGetUniformLocation(program, "uGain");
+            squareHandle = GLES20.glGetUniformLocation(program, "uSquare");
             textureMatrixHandle = GLES20.glGetUniformLocation(program, "uTextureMatrix");
         }
     }
@@ -1118,6 +1163,7 @@ final class RoundVideoOverlayRenderer {
         final int oldBlurMixHandle;
         final int newBlurHandle;
         final int mixHandle;
+        final int squareHandle;
 
         TransitionProgram(boolean compositionEnabled, boolean explicitTextureLod) {
             super(
@@ -1135,6 +1181,7 @@ final class RoundVideoOverlayRenderer {
             oldBlurMixHandle = GLES20.glGetUniformLocation(program, "oldBlurMix");
             newBlurHandle = GLES20.glGetUniformLocation(program, "newBlur");
             mixHandle = GLES20.glGetUniformLocation(program, "mixValue");
+            squareHandle = GLES20.glGetUniformLocation(program, "uSquare");
             GLES20.glUseProgram(program);
             GLES20.glUniform1i(oldMipTextureHandle, 1);
             GLES20.glUniform1i(newTextureHandle, 2);

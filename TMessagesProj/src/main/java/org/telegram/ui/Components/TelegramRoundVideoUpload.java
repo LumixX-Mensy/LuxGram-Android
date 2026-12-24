@@ -75,8 +75,21 @@ final class TelegramRoundVideoUpload implements
     private final Map<Long, Generation> generations = new HashMap<>();
     private boolean released;
 
-    /** LuxGram: in place of the side, nothing is uploaded before the message exists. */
-    static final int SIDE_NO_UPLOAD = Integer.MAX_VALUE;
+    private boolean stopped;
+
+    /** LuxGram: from now on nothing is uploaded before the message exists, what has gone already is forgotten. */
+    synchronized void stop() {
+        if (stopped) return;
+        stopped = true;
+        for (Generation generation : generations.values()) {
+            if (generation.uploadStarted && !generation.invalidated && generation.inputFile == null && generation.encryptedFile == null) {
+                FileLoader.getInstance(currentAccount).cancelFileUpload(generation.file.getAbsolutePath(), encrypted);
+            }
+            generation.inputFile = null;
+            generation.encryptedFile = null;
+            generation.key = generation.iv = null;
+        }
+    }
     /** LuxGram: the server takes no such picture, the file is made smaller before it goes. */
     private final int side;
 
@@ -108,7 +121,7 @@ final class TelegramRoundVideoUpload implements
         if (released || generation == null || generation.invalidated) return;
         generation.availableSize = Math.max(generation.availableSize, offset + length);
         // LuxGram: the recording may still have to be fitted into the server's limit
-        if (side == SIDE_NO_UPLOAD || !encrypted && (canBeBig || RoundVideoFitter.isNeeded(0, side))) return;
+        if (stopped || !encrypted && (canBeBig || RoundVideoFitter.isNeeded(0, side))) return;
         if (canBeBig && !generation.uploadStarted) {
             if (generation.availableSize <= BIG_FILE_SIZE) return;
             startUpload(generation, generation.availableSize);
@@ -150,7 +163,7 @@ final class TelegramRoundVideoUpload implements
         if (released || generation == null || generation.invalidated) return;
         generation.availableSize = Math.max(generation.availableSize, finalSize);
         generation.finalSize = finalSize;
-        if (side == SIDE_NO_UPLOAD || !encrypted && RoundVideoFitter.isNeeded(finalSize, side)) return;
+        if (stopped || !encrypted && RoundVideoFitter.isNeeded(finalSize, side)) return;
         if (canBeBig && !generation.uploadStarted) {
             // The file is complete and small: an ordinary upload, its real size is known.
             startUpload(generation, 0);
@@ -172,7 +185,7 @@ final class TelegramRoundVideoUpload implements
 
     @Override
     public synchronized void didReceivedNotification(int id, int account, Object... args) {
-        if (released || id != NotificationCenter.fileUploaded || args.length < 6) return;
+        if (released || stopped || id != NotificationCenter.fileUploaded || args.length < 6) return;
         String location = (String) args[0];
         for (Generation generation : generations.values()) {
             if (!generation.invalidated

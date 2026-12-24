@@ -141,6 +141,18 @@ public class VideoPlayerRewinder {
         updateRewindSpeed();
     }
 
+    /** LuxGram: a held button, x2 forward and x1.5 back; with a page it has to be begun by hand. */
+    public void hold(boolean forward) {
+        if (!rewinding) return;
+        if (!forward) {
+            value = 0.3999f; // -1.5, see getRewindSpeed()
+            if (seekSpeedDrawable != null) {
+                seekSpeedDrawable.setSpeed(getRewindSpeed(), false);
+            }
+        }
+        updateRewindSpeed();
+    }
+
     public float getRewindSpeed() {
         float v = value;
         v = v < 0.4f ? v - 1.9f : v;

@@ -202,6 +202,18 @@ final class RoundVideoGlProcessor {
         this.errorListener = errorListener;
     }
 
+    private volatile float gain = 1f;
+    private volatile boolean square;
+
+    /** LuxGram: see RoundVideoOverlayRenderer.setLight(). */
+    public void setGain(float gain) {
+        this.gain = gain;
+    }
+
+    public void setSquare(boolean square) {
+        this.square = square;
+    }
+
     /** LuxGram: call before {@link #start()}. */
     public void setStabilizer(@Nullable RoundVideoStabilizer stabilizer) {
         this.stabilizer = stabilizer;
@@ -790,6 +802,7 @@ final class RoundVideoGlProcessor {
                 gpuStartTime = System.nanoTime();
             }
 
+            overlayRenderer.setLight(gain, square);
             overlayRenderer.render(
                     cameraTexture,
                     matrix,

@@ -14,7 +14,7 @@ public final class SharedSettings {
         EnumSetting.of("audio_recorder_noise_suppression", AudioRecordingSession.NoiseSuppression.DISABLED);
 
     public static final EnumSetting<RoundVideoSession.OutputResolution> roundVideoOutputResolution =
-        EnumSetting.of("lux_round_output_resolution", RoundVideoSession.OutputResolution.P1080);
+        EnumSetting.of("lux_round_output_resolution", RoundVideoSession.OutputResolution.P640);
 
     public static final EnumSetting<RoundVideoSession.CameraResolution> roundVideoCameraResolution =
         EnumSetting.of("lux_round_camera_resolution", RoundVideoSession.CameraResolution.ULTRA);
@@ -24,7 +24,7 @@ public final class SharedSettings {
 
     /** LuxGram: 0 is the bitrate of the phone's own camera, see RoundVideoSession.getSourceBitrate(). */
     public static final IntSetting roundVideoVideoBitrate =
-        IntSetting.of("lux_round_video_bitrate", 0);
+        IntSetting.of("lux_round_video_bitrate", 4_000_000);
 
     public static int getRoundVideoBitrate() {
         final int value = roundVideoVideoBitrate.get();

@@ -759,7 +759,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
     }
 
     private int getMaxChats() {
-        return getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersChatsLimitPremium.get() : getMessagesController().config.dialogFiltersChatsLimitDefault.get();
+        return getUserConfig().isPremium() ? com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.dialogFiltersChatsLimitPremium.get()) : getMessagesController().config.dialogFiltersChatsLimitDefault.get();
     }
 
     private void deselectAll(FolderBottomSheet.HeaderCell headerCell, boolean deselect) {

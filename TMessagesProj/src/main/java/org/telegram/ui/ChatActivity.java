@@ -4838,6 +4838,10 @@ public class ChatActivity extends BaseFragment implements
 
             @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                if (Build.VERSION.SDK_INT >= 29) { // LuxGram: own messages lie at the right edge, there a swipe answers and doesn't go back; Android gives no more than 200 dp
+                    setSystemGestureExclusionRects(com.radolyn.ayugram.ExtraOption.NO_SWIPE_REPLY.on || inPreviewMode ? Collections.emptyList()
+                            : Collections.singletonList(new Rect(r - l - AndroidUtilities.dp(40), Math.max(0, b - t - getPaddingBottom() - AndroidUtilities.dp(200)), r - l, b - t - getPaddingBottom())));
+                }
                 if (newsPreviewNeedScroll && newsPreviewShown && getMeasuredHeight() > 0 && getPaddingTop() <= 0) {
                     // [NEWS] The top padding is otherwise first set at the first draw: the post opened from News would show
                     // its first frames laid out from the list's end (a tall post's bottom), then jump to its top when its
@@ -5237,7 +5241,7 @@ public class ChatActivity extends BaseFragment implements
                 } else if (slidingView != null && e != null && e.getAction() == MotionEvent.ACTION_MOVE && e.getPointerId(0) == startedTrackingPointerId) {
                     int dx = Math.max(AndroidUtilities.dp(-80), Math.min(0, (int) (e.getX() - startedTrackingX)));
                     int dy = Math.abs((int) e.getY() - startedTrackingY);
-                    if (getScrollState() == SCROLL_STATE_IDLE && maybeStartTrackingSlidingView && !startedTrackingSlidingView && dx <= -AndroidUtilities.getPixelsInCM(0.4f, true) && Math.abs(dx) / 3 > dy) {
+                    if (getScrollState() == SCROLL_STATE_IDLE && maybeStartTrackingSlidingView && !startedTrackingSlidingView && dx <= -AndroidUtilities.getPixelsInCM(0.22f, true) && Math.abs(dx) > dy * 1.3f) { // LuxGram: was 0.4 and 3
                         MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
                         slidingView.onTouchEvent(event);
                         super.onInterceptTouchEvent(event);
@@ -38748,7 +38752,25 @@ public class ChatActivity extends BaseFragment implements
             return false;
         }
         return swipeBackEnabled && (forwardingPreviewView == null || !forwardingPreviewView.isShowing())
-            && (quickShareSelectorOverlay == null || !quickShareSelectorOverlay.isActive());
+            && (quickShareSelectorOverlay == null || !quickShareSelectorOverlay.isActive())
+            && !luxKeepsChat(event);
+    }
+
+    private boolean luxOnMessage;
+
+    /** LuxGram: a swipe that begins on a message, not at its left edge, is about that message and doesn't leave the chat. */
+    private boolean luxKeepsChat(MotionEvent event) {
+        if (event != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            luxOnMessage = false;
+            if (chatListView != null && chatListView.getWidth() > 0 && !com.radolyn.ayugram.ExtraOption.NO_SWIPE_REPLY.on) {
+                final int[] at = new int[2];
+                chatListView.getLocationOnScreen(at);
+                final float x = event.getRawX() - at[0], y = event.getRawY() - at[1];
+                luxOnMessage = x > chatListView.getWidth() * 0.25f && y > 0 && y < chatListView.getHeight()
+                        && chatListView.findChildViewUnder(x, y) instanceof ChatMessageCell;
+            }
+        }
+        return luxOnMessage;
     }
 
     private boolean hasSendingMessagesInBotForum;

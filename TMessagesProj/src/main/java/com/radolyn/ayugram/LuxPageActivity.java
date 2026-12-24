@@ -354,6 +354,10 @@ public class LuxPageActivity extends LuxFragment {
         options(items, ExtraOption.HIDE_PHONE, ExtraOption.SHOW_ID, ExtraOption.RELATIVE_ONLINE);
         gap(items);
 
+        header(items, "Premium", "Premium");
+        options(items, ExtraOption.LOCAL_PREMIUM);
+        gap(items);
+
         header(items, "LuxGram sign", "Значок LuxGram");
         items.add(LuxRow.check(ROW_BADGE, R.drawable.msg_contacts, t("Sign next to my name", "Значок возле моего имени"),
                 t("Others with LuxGram will see its icon next to your name. In other apps the name looks as before.",
@@ -373,7 +377,9 @@ public class LuxPageActivity extends LuxFragment {
         gap(items);
 
         header(items, "Notifications and archive", "Уведомления и архив");
-        options(items, ExtraOption.WATCH);
+        if (!LuxPush.works()) { // with Google's push there is nothing to look for
+            options(items, ExtraOption.WATCH);
+        }
         items.add(LuxRow.value(ROW_PUSH, R.drawable.msg_info, t("How messages come now", "Как сейчас приходят сообщения"), LuxWatch.text(), null));
         options(items, ExtraOption.NOTIFY_NOW, ExtraOption.HIDE_ARCHIVE, ExtraOption.KEEP_ARCHIVED);
         gap(items);
@@ -399,7 +405,7 @@ public class LuxPageActivity extends LuxFragment {
                 "Одна форма для всех аватарок: в списке чатов, в переписке, в профиле, в группах с темами и у кольца историй.");
 
         header(items, "Main screen", "Главный экран");
-        options(items, ExtraOption.HIDE_STORIES, ExtraOption.HIDE_WRITE_BUTTON, ExtraOption.SNOW);
+        options(items, ExtraOption.HIDE_STORIES, ExtraOption.HIDE_WRITE_BUTTON, ExtraOption.SNOW, ExtraOption.DRIFTS);
         items.add(LuxRow.value(ROW_MOTION, R.drawable.msg_theme, LuxChoice.MOTION.title(),
                 t("Lights, petals or a neon frame over the whole app. It rests when the screen isn't touched for 45 seconds, and when the battery is low or the phone is hot.",
                         "Огни, лепестки или неоновая рамка поверх всего приложения. Замирает, если 45 секунд не трогать экран, а также при слабой батарее и нагреве."),
@@ -712,6 +718,9 @@ public class LuxPageActivity extends LuxFragment {
                 LuxLiquid.sync(LuxScene.glass());
                 Theme.refreshThemeColors(); // the lights behind the screens come and go with the glass
                 repaintGlass.run();
+                break;
+            case LOCAL_PREMIUM:
+                LuxPremium.changed();
                 break;
             case WATCH:
                 LuxWatch.plan();

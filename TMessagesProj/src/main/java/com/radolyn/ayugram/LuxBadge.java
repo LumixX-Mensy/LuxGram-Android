@@ -116,7 +116,7 @@ public final class LuxBadge {
         request.last_name = last;
         final TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(self.id);
         if (full != null && !TextUtils.isEmpty(full.about)) {
-            final String about = on ? with(full.about, config.isPremium() ? PREMIUM_BIO_LIMIT : BIO_LIMIT) : without(full.about);
+            final String about = on ? with(full.about, config.isRealPremium() ? PREMIUM_BIO_LIMIT : BIO_LIMIT) : without(full.about);
             if (!about.equals(full.about)) {
                 request.flags |= 4;
                 request.about = about;

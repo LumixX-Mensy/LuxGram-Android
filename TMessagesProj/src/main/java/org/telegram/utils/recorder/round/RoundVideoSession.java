@@ -38,8 +38,8 @@ public final class RoundVideoSession {
         P2160(2160),
         /** LuxGram: 1080 x 1080 output. */
         P1080(1080),
-        /** LuxGram: 720 x 720 output. */
-        P720(720),
+        /** LuxGram: 640 x 640 output, the largest that Telegram keeps round. */
+        P640(640),
         /** 480 x 480 output. */
         P480(480),
         /** 360 x 360 output. */
@@ -105,7 +105,7 @@ public final class RoundVideoSession {
         switch (resolution) {
             case P2160: return 50_000_000;
             case P1080: return fast ? 20_000_000 : 14_000_000;
-            case P720:  return fast ? 10_000_000 : 7_000_000;
+            case P640:  return fast ? 8_000_000 : 6_000_000;
             case P480:  return fast ? 5_000_000 : 3_500_000;
             default:    return fast ? 3_000_000 : 2_000_000;
         }
@@ -875,6 +875,12 @@ public final class RoundVideoSession {
         if (ratio == keptZoomRatio) return true;
         keptZoomRatio = ratio;
         return cameraController.setZoom(ratio);
+    }
+
+    /** LuxGram: the corners outside of the circle are seen as well; may change while it is recorded. */
+    @MainThread
+    public void setSquare(boolean square) {
+        cameraController.setSquare(square);
     }
 
     /** LuxGram: from -1, the darkest, to 1, the brightest; 0 is what the camera chooses. */

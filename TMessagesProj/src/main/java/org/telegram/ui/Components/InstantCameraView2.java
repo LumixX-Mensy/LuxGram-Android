@@ -287,6 +287,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
         flashButton.setOnClickListener(view -> toggleFlash());
 
+        shapeButton = new FlashViews.ImageViewInvertable(context);
+        shapeButton.setScaleType(ImageView.ScaleType.CENTER);
+        buttonsLayout.addView(shapeButton, LayoutHelper.createLinear(44, 44));
+        shapeButton.setOnClickListener(view -> switchShape());
+
         buttonIconSize = dp(isNewDesign ? 24 : 28);
         switchCameraDrawable = new RLottieDrawable(
                 R.raw.roundcamera_flip,
@@ -301,9 +306,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (!isNewDesign) {
             flashViews.add(switchCameraButton);
             flashViews.add(flashButton);
+            flashViews.add(shapeButton);
         } else if (resourcesProvider != null && !resourcesProvider.isDark()) {
             switchCameraButton.setInvert(0.6f);
             flashButton.setInvert(0.6f);
+            shapeButton.setInvert(0.6f);
         }
 
         muteImageView = new ImageView(context);
@@ -480,8 +487,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
         sendAsSquare = SharedSettings.roundVideoSquare.get();
         applyShape();
-        upload = new TelegramRoundVideoUpload(currentAccount, secretChat, videoBitrate,
-                sendAsSquare ? TelegramRoundVideoUpload.SIDE_NO_UPLOAD : activeOutputResolution.getSize());
+        upload = new TelegramRoundVideoUpload(currentAccount, secretChat, videoBitrate, activeOutputResolution.getSize());
+        if (sendAsSquare) upload.stop();
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
                 .setInitialFacing(com.radolyn.ayugram.ExtraOption.ROUND_REAR.on
@@ -492,13 +499,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
                 .setFrameRate(SharedSettings.roundVideoFrameRate.get())
                 // LuxGram: the composition blurs everything outside of the circle and draws the logo there
-                .setCompositionEnabled(!sendAsSquare && SharedSettings.roundVideoComposition.get())
+                .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
                 .setVoice(com.radolyn.ayugram.LuxChoice.VOICE.value)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
                 .build();
+        session.setSquare(sendAsSquare);
         MediaController.getInstance().requestRecordAudioFocus(true);
         session.start();
         startAnimation(true, fromPaused);
@@ -1072,8 +1080,29 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     /** LuxGram: the recording goes as an ordinary video, see SharedSettings.roundVideoSquare. */
     private boolean sendAsSquare;
 
+    private final FlashViews.ImageViewInvertable shapeButton;
+
+    /** The other shape without going to the settings; the recording goes on. */
+    private void switchShape() {
+        if (session == null || finishRequested || pendingSend != null) return;
+        sendAsSquare = !sendAsSquare;
+        SharedSettings.roundVideoSquare.set(sendAsSquare);
+        session.setSquare(sendAsSquare);
+        if (upload != null && sendAsSquare) upload.stop();
+        applyShape();
+        try {
+            shapeButton.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        } catch (Exception ignore) {}
+        shapeButton.setScaleX(0.6f);
+        shapeButton.setScaleY(0.6f);
+        shapeButton.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
+    }
+
     /** What is on the screen while recording has the shape of what will be sent. */
     private void applyShape() {
+        shapeButton.setImageResource(sendAsSquare ? R.drawable.lux_shape_circle : R.drawable.lux_shape_square);
+        shapeButton.setContentDescription(com.radolyn.ayugram.AyuStrings.get(sendAsSquare
+                ? new String[]{"Record a circle", "Снимать кружочком"} : new String[]{"Record a square", "Снимать квадратом"}));
         progressView.setCornerRadius(sendAsSquare ? dp(SQUARE_CORNERS) : -1f);
         textureView.invalidateOutline();
         textureOverlayView.invalidateOutline();

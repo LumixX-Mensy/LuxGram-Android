@@ -326,7 +326,7 @@ public class FileUploadOperation {
                 }
 
                 long maxUploadParts = MessagesController.getInstance(currentAccount).config.uploadMaxFileParts.get();
-                if (AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() && totalFileSize > FileLoader.DEFAULT_MAX_FILE_SIZE) {
+                if (AccountInstance.getInstance(currentAccount).getUserConfig().isRealPremium() && totalFileSize > FileLoader.DEFAULT_MAX_FILE_SIZE) {
                     maxUploadParts = MessagesController.getInstance(currentAccount).config.uploadMaxFilePartsPremium.get();
                 }
                 uploadChunkSize = (int) Math.max(slowNetwork ? minUploadChunkSlowNetworkSize : isBigFile ? minUploadChunkSizeBig : minUploadChunkSize, (totalFileSize + 1024L * maxUploadParts - 1) / (1024L * maxUploadParts));
@@ -340,7 +340,7 @@ public class FileUploadOperation {
                 int uploadingKBytes = com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on && !slowNetwork ? 1024 * 16 : (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes);
                 maxRequestsCount = Math.max(1, uploadingKBytes / uploadChunkSize);
                 // TDLib uploads premium files over 8 sessions.
-                uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() || com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on ? ConnectionsManager.UploadConnectionsCountPremium : 4;
+                uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isRealPremium() || com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on ? ConnectionsManager.UploadConnectionsCountPremium : 4;
 
                 if (isEncrypted) {
                     freeRequestIvs = new ArrayList<>(maxRequestsCount);

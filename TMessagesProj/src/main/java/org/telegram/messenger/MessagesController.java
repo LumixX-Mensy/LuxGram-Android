@@ -526,7 +526,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public String mapKey;
     public int maxMessageLength;
     public int getMaxMessageLength() {
-        return getUserConfig().isPremium() ? config.messageLengthLimitPremium.get() : config.messageLengthLimitDefault.get();
+        return getUserConfig().isRealPremium() ? config.messageLengthLimitPremium.get() : config.messageLengthLimitDefault.get();
     }
     public int maxCaptionLength;
     public boolean blockedCountry;
@@ -738,19 +738,19 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public int getCaptionMaxLengthLimit() {
-        return getUserConfig().isPremium() ? config.captionLengthLimitPremium.get() : config.captionLengthLimitDefault.get();
+        return getUserConfig().isRealPremium() ? config.captionLengthLimitPremium.get() : config.captionLengthLimitDefault.get();
     }
 
     public int getAboutLimit() {
-        return getUserConfig().isPremium() ? config.aboutLengthLimitPremium.get() : config.aboutLengthLimitDefault.get();
+        return getUserConfig().isRealPremium() ? config.aboutLengthLimitPremium.get() : config.aboutLengthLimitDefault.get();
     }
 
     public int getMaxUserReactionsCount() {
-        return getUserConfig().isPremium() ? config.reactionsUserMaxPremium.get() : config.reactionsUserMaxDefault.get();
+        return getUserConfig().isRealPremium() ? config.reactionsUserMaxPremium.get() : config.reactionsUserMaxDefault.get();
     }
 
     public int getChatReactionsCount() {
-        return getUserConfig().isPremium() ? config.reactionsInChatMax.get() : 1;
+        return getUserConfig().isRealPremium() ? config.reactionsInChatMax.get() : 1;
     }
 
     public int getChatMaxUniqReactions(long dialogId) {
@@ -4372,7 +4372,7 @@ public class MessagesController extends BaseController implements NotificationCe
         } else if (id == NotificationCenter.currentUserPremiumStatusChanged) {
             loadAppConfig(false);
             getContactsController().reloadContactsStatusesMaybe(true);
-            if (storyQualityFull && !getUserConfig().isPremium() || getUserConfig().isPremium()) {
+            if (storyQualityFull && !getUserConfig().isRealPremium() || getUserConfig().isRealPremium()) {
                 getNotificationCenter().postNotificationName(NotificationCenter.storyQualityUpdate);
             }
         }
@@ -22111,7 +22111,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean storiesEnabled() {
         switch (storiesPosting) {
             case "premium":
-                return getUserConfig().isPremium();
+                return getUserConfig().isRealPremium();
             case "enabled":
                 return true;
             default:
@@ -22128,7 +22128,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean richEditorAllowed() {
         switch (config.richMessagePosting.get()) {
             case "premium":
-                return getUserConfig().isPremium();
+                return getUserConfig().isRealPremium();
             case "enabled":
                 return true;
             default:
@@ -22143,7 +22143,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (v == null) return false;
         switch (v) {
             case "premium":
-                return getUserConfig().isPremium();
+                return getUserConfig().isRealPremium();
             case "enabled":
                 return true;
             default:
@@ -22162,7 +22162,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (v == null) return false;
         switch (v) {
             case "premium":
-                return getUserConfig().isPremium();
+                return getUserConfig().isRealPremium();
             case "enabled":
                 return true;
             default:
@@ -22174,7 +22174,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean storyEntitiesAllowed() {
         switch (config.storiesEntities.get()) {
             case "premium":
-                return getUserConfig().isPremium();
+                return getUserConfig().isRealPremium();
             case "enabled":
                 return true;
             default:
@@ -22224,7 +22224,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (cachedChannelRecommendations == null) {
             cachedChannelRecommendations = new HashMap<>();
         }
-        final boolean isPremium = getUserConfig().isPremium();
+        final boolean isPremium = getUserConfig().isRealPremium();
         ChannelRecommendations rec = null;
         if (cachedChannelRecommendations.containsKey(dialogId)) {
             rec = cachedChannelRecommendations.get(dialogId);
@@ -22258,7 +22258,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 newrec.chats.addAll(chats);
                 if (res instanceof TLRPC.TL_messages_chatsSlice) {
                     newrec.more = Math.max(0, ((TLRPC.TL_messages_chatsSlice) res).count - chats.size());
-                } else if (!getUserConfig().isPremium() && BuildVars.DEBUG_PRIVATE_VERSION) {
+                } else if (!getUserConfig().isRealPremium() && BuildVars.DEBUG_PRIVATE_VERSION) {
                     newrec.more = 90;
                 }
                 cachedChannelRecommendations.put(dialogId, newrec);
@@ -22272,7 +22272,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 newrec.chats.addAll(users);
                 if (res instanceof TLRPC.TL_usersSlice) {
                     newrec.more = Math.max(0, ((TLRPC.TL_usersSlice) res).count - users.size());
-                } else if (!getUserConfig().isPremium() && BuildVars.DEBUG_PRIVATE_VERSION) {
+                } else if (!getUserConfig().isRealPremium() && BuildVars.DEBUG_PRIVATE_VERSION) {
                     newrec.more = 90;
                 }
                 cachedChannelRecommendations.put(dialogId, newrec);
@@ -22670,7 +22670,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isStoryQualityFullOnAccount() {
-        return getUserConfig().isPremium() && storyQualityFull;
+        return getUserConfig().isRealPremium() && storyQualityFull;
     }
 
     public static boolean isStoryQualityFull() {
@@ -22683,7 +22683,7 @@ public class MessagesController extends BaseController implements NotificationCe
         return isUserContactBlocked(userId, false);
     }
     public TL_account.RequirementToContact isUserContactBlocked(long userId, boolean cache) {
-        if (getUserConfig().isPremium() || getUserConfig().getClientUserId() == userId) {
+        if (getUserConfig().isRealPremium() || getUserConfig().getClientUserId() == userId) {
             return null;
         }
         TL_account.RequirementToContact cached = cachedIsUserContactBlocked.get(userId);

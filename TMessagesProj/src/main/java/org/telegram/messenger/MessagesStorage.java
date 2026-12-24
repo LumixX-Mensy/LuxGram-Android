@@ -4364,6 +4364,13 @@ public class MessagesStorage extends BaseController {
     private void processLoadedFilterPeersInternal(TLRPC.messages_Dialogs pinnedDialogs, TLRPC.messages_Dialogs pinnedRemoteDialogs, ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats, ArrayList<MessagesController.DialogFilter> filtersToSave, SparseArray<MessagesController.DialogFilter> filtersToDelete, ArrayList<Integer> filtersOrder, HashMap<Integer, HashSet<Long>> filterDialogRemovals, HashSet<Integer> filtersUnreadCounterReset, Runnable onDone) {
         boolean anythingChanged = false;
         putUsersAndChats(users, chats, true, false);
+        for (int a = filtersToDelete.size() - 1; a >= 0; a--) { // LuxGram: the server didn't take them, so it doesn't know them
+            final int id = filtersToDelete.keyAt(a);
+            if (com.radolyn.ayugram.LuxPremium.isLocalFolder(currentAccount, id)) {
+                filtersToDelete.removeAt(a);
+                if (!filtersOrder.contains(id)) filtersOrder.add(id);
+            }
+        }
         for (int a = 0, N = filtersToDelete.size(); a < N; a++) {
             deleteDialogFilterInternal(filtersToDelete.valueAt(a));
             anythingChanged = true;
@@ -4434,6 +4441,7 @@ public class MessagesStorage extends BaseController {
     }
 
     public void deleteDialogFilter(MessagesController.DialogFilter filter) {
+        com.radolyn.ayugram.LuxPremium.folder(currentAccount, filter.id, false);
         storageQueue.postRunnable(() -> deleteDialogFilterInternal(filter));
     }
 

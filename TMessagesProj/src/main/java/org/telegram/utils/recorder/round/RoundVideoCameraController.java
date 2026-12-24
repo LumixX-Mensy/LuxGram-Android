@@ -427,6 +427,14 @@ final class RoundVideoCameraController {
         return true;
     }
 
+    private volatile boolean square;
+
+    void setSquare(boolean square) {
+        this.square = square;
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setSquare(square);
+    }
+
     /** LuxGram: it is kept for the next segment of the same recording, until another camera is chosen. */
     boolean setExposure(float value) {
         exposure = clamp(value, -1f, 1f);
@@ -859,6 +867,8 @@ final class RoundVideoCameraController {
         appliedDisplayRotation = displayRotationDegrees();
         glProcessor.setDisplayRotation(appliedDisplayRotation);
         glProcessor.setStabilizer(stabilizer);
+        glProcessor.setSquare(square);
+        glProcessor.setGain(lightGain());
         recordingSurface = glProcessor.start();
         glProcessor.setStabilizerGeometry(false, stabilizerGeometry(captureSelection()));
         if (dualActiveMode) {
@@ -1979,6 +1989,7 @@ final class RoundVideoCameraController {
                 ) {
                     if (session != captureSession) return;
                     checkStabilization(result);
+                    checkLens(result);
                     verifyTorchResult(request, result);
                     Long timestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP);
                     if (timestampNs == null || timestampNs <= captureFpsLastTimestampNs) return;
@@ -2171,8 +2182,46 @@ final class RoundVideoCameraController {
         builder.set(CaptureRequest.SCALER_CROP_REGION, zoomCropRect);
     }
 
+    /** The lens that gives the picture without zoom, for each camera. */
+    private final java.util.HashMap<String, String> usualLens = new java.util.HashMap<>();
+    /** The driver shifts the exposure only for the usual lens, so with the others the picture itself is made lighter or darker. */
+    private volatile boolean otherLens;
+    private int otherLensFrames;
+
+    private void checkLens(@NonNull TotalCaptureResult result) {
+        boolean other = false;
+        if (!dualActiveMode && cameraId != null) {
+            final float ratio = clamp(zoomRatio, minimumZoomRatio(), maximumZoomRatio);
+            final String lens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    ? result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+                    : null;
+            if (lens != null && ratio >= 1f && ratio <= 1.4f && !otherLens) usualLens.put(cameraId, lens);
+            final String usual = usualLens.get(cameraId);
+            other = lens != null && usual != null
+                    ? !lens.equals(usual)
+                    : ratio < 0.99f || ratio >= 2.9f;
+        }
+        if (other == otherLens) {
+            otherLensFrames = 0;
+        } else if (++otherLensFrames >= 3) {
+            otherLensFrames = 0;
+            otherLens = other;
+            diagnostics.log("lens: other=" + other + ", zoom=" + zoomRatio);
+        }
+        final RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.setGain(lightGain());
+        if (exposureCompensation() != appliedExposure) applyRepeatingRequest();
+    }
+
+    private float lightGain() {
+        if (!otherLens || exposure == 0f) return 1f;
+        final float stops = exposureStops();
+        return (float) Math.pow(2, exposure * Math.min(stops > 0f ? stops : 2f, 3f));
+    }
+
     /** LuxGram: in the steps of this camera. */
     private int exposureCompensation() {
+        if (otherLens) return 0;
         final Range<Integer> range = characteristics == null
                 ? null
                 : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);

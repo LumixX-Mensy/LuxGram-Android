@@ -19,7 +19,7 @@ public final class LuxTags {
 
     /** The server's word about the switch counts only with Premium: otherwise it would turn the tags off again. */
     public static boolean serverDecides(int account) {
-        return UserConfig.getInstance(account).isPremium();
+        return UserConfig.getInstance(account).isRealPremium();
     }
 
     /** The colour of a folder that came from the server; without one the colour chosen on the phone stays. */

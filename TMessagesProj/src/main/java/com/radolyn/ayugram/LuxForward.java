@@ -121,7 +121,7 @@ public final class LuxForward {
         if (params == null || params.isSecret || params.forwardMessages == null || params.forwardMessages.messages == null || params.forwardMessages.messages.isEmpty()) {
             return false;
         }
-        if (!UserConfig.getInstance(account).isPremium()) {
+        if (!UserConfig.getInstance(account).isRealPremium()) {
             for (MessageObject message : params.forwardMessages.messages) {
                 if (message.type == MessageObject.TYPE_ARTICLE) return false; // the server does not take such a copy
             }

@@ -271,7 +271,7 @@ public class UserConfig extends BaseController {
     private void checkPremiumSelf(TLRPC.User oldUser, TLRPC.User newUser) {
         if (oldUser != null && newUser != null && oldUser.premium != newUser.premium) {
             AndroidUtilities.runOnUIThread(() -> {
-                getMessagesController().updatePremium(newUser.premium);
+                getMessagesController().updatePremium(isPremium());
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.currentUserPremiumStatusChanged);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.premiumStatusChangedGlobal);
 
@@ -281,7 +281,7 @@ public class UserConfig extends BaseController {
             });
         } else if (oldUser == null) {
             AndroidUtilities.runOnUIThread(() -> {
-                getMessagesController().updatePremium(newUser.premium);
+                getMessagesController().updatePremium(isPremium());
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.currentUserPremiumStatusChanged);
                 getMediaDataController().loadPremiumPromo(true);
             });
@@ -572,7 +572,13 @@ public class UserConfig extends BaseController {
         }
     }
 
+    /** LuxGram: also true with the local Premium, see LuxPremium. */
     public boolean isPremium() {
+        return isRealPremium() || currentUser != null && com.radolyn.ayugram.ExtraOption.LOCAL_PREMIUM.on;
+    }
+
+    /** What the server thinks: for everything that it checks itself. */
+    public boolean isRealPremium() {
         TLRPC.User user = currentUser;
         if (user == null) {
             return false;

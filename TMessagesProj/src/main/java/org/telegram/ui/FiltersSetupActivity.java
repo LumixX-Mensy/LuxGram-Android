@@ -676,11 +676,11 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
             }
             filtersSectionEnd = items.size();
 
-            if (listView != null) listView.forcedSections.add(AndroidUtilities.pack(filtersSectionStart, filtersSectionEnd - 1 + (dialogFilters.size() < getMessagesController().config.dialogFiltersLimitPremium.get() ? 1 : 0)));
+            if (listView != null) listView.forcedSections.add(AndroidUtilities.pack(filtersSectionStart, filtersSectionEnd - 1 + (dialogFilters.size() < com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.dialogFiltersLimitPremium.get()) ? 1 : 0)));
         } else {
             filtersSectionStart = filtersSectionEnd = -1;
         }
-        if (dialogFilters.size() < getMessagesController().config.dialogFiltersLimitPremium.get()) {
+        if (dialogFilters.size() < com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.dialogFiltersLimitPremium.get())) {
             items.add(ItemInner.asButton(LocaleController.getString(R.string.CreateNewFilter)));
         }
         items.add(ItemInner.asShadow(null));
@@ -849,7 +849,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
         final int count = getMessagesController().getDialogFilters().size();
         if (
             count - 1 >= getMessagesController().config.dialogFiltersLimitDefault.get() && !getUserConfig().isPremium() ||
-            count >= getMessagesController().config.dialogFiltersLimitPremium.get()
+            count >= com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.dialogFiltersLimitPremium.get())
         ) {
             showDialog(new LimitReachedBottomSheet(this, getContext(), LimitReachedBottomSheet.TYPE_FOLDERS, currentAccount, null));
         } else if (navigationLayout != null) {

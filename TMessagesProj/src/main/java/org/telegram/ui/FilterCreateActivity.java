@@ -695,7 +695,7 @@ public class FilterCreateActivity extends BaseFragment {
                 }
             }
 
-            final int maxCount = getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersChatsLimitPremium.get() : getMessagesController().config.dialogFiltersChatsLimitDefault.get();
+            final int maxCount = getUserConfig().isPremium() ? com.radolyn.ayugram.LuxPremium.limit(getMessagesController().config.dialogFiltersChatsLimitPremium.get()) : getMessagesController().config.dialogFiltersChatsLimitDefault.get();
             if (peers.size() > maxCount) {
                 showDialog(new LimitReachedBottomSheet(this, getContext(), LimitReachedBottomSheet.TYPE_CHATS_IN_FOLDER, currentAccount, null));
                 return;
@@ -1228,6 +1228,9 @@ public class FilterCreateActivity extends BaseFragment {
             }
         }
         fragment.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (error == null || creatingNew) { // LuxGram
+                com.radolyn.ayugram.LuxPremium.folder(fragment.getCurrentAccount(), filter.id, error != null && com.radolyn.ayugram.ExtraOption.LOCAL_PREMIUM.on);
+            }
             if (progress) {
                 try {
                     if (progressDialog != null) {

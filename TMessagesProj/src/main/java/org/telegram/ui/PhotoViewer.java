@@ -3463,7 +3463,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             updateExclusionRects();
         }
 
-        private ArrayList<Rect> exclusionRects;
+        private ArrayList<Rect> exclusionRects; // LuxGram: cropping also ignores the gesture itself, see luxHoldsBack()
 
         public void updateExclusionRects() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -9816,6 +9816,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 videoPlayerSeekbar.setProgress(to / (float) total, true);
                 videoPlayerSeekbarView.invalidate();
                 return true;
+            }
+
+            @Override
+            public void hold(boolean forward, boolean held) {
+                if (!held) {
+                    videoPlayerRewinder.cancelRewind();
+                    return;
+                }
+                if (getVideoDuration() <= 0) {
+                    return;
+                }
+                if (photoViewerWebView != null && photoViewerWebView.isControllable()) {
+                    videoPlayerRewinder.startRewind(photoViewerWebView, forward, 0, currentVideoSpeed, seekSpeedDrawable);
+                } else if (videoPlayer != null) {
+                    videoPlayerRewinder.startRewind(videoPlayer, forward, 0, currentVideoSpeed, seekSpeedDrawable);
+                }
+                videoPlayerRewinder.hold(forward);
             }
 
             @Override
@@ -17735,7 +17752,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             if (parentActivity instanceof LaunchActivity) {
                                 ((LaunchActivity) parentActivity).onBackPressed();
                             } else {
-                                if (isVisible()) {
+                                if (isVisible() && !luxHoldsBack()) {
                                     closePhoto(true, false);
                                 }
                             }
@@ -18331,6 +18348,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             MediaController.getInstance().injectVideoPlayer(videoPlayer, currentMessageObject);
             videoPlayer = null;
         }
+    }
+
+    /** LuxGram: while a picture is being cropped a swipe from the edge must not throw the work away, only the buttons on the screen do. */
+    public boolean luxHoldsBack() {
+        if (currentEditMode != EDIT_MODE_CROP && switchingToMode != EDIT_MODE_CROP || activityContext == null) {
+            return false;
+        }
+        // 2: gestures; with the three buttons "back" is pressed on purpose
+        return android.provider.Settings.Secure.getInt(activityContext.getContentResolver(), "navigation_mode", 0) == 2;
     }
 
     public void closePhoto(boolean animated, boolean fromEditMode) {
@@ -24340,6 +24366,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (ContentPreviewViewer.getInstance().isVisible()) {
                     ContentPreviewViewer.getInstance().closeWithMenu();
                     return false;
+                }
+                if (PhotoViewer.getInstance().luxHoldsBack()) {
+                    return true;
                 }
                 PhotoViewer.getInstance().closePhoto(true, false);
                 return true;
