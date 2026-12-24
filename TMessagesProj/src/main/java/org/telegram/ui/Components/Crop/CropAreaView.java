@@ -178,7 +178,9 @@ public class CropAreaView extends ViewGroup {
     }
 
     @Override
-    protected void onLayout(boolean b, int i, int i1, int i2, int i3) {}
+    protected void onLayout(boolean b, int i, int i1, int i2, int i3) {
+        luxKeepCorners();
+    }
 
     public void setIsVideo(boolean value) {
         minWidth = AndroidUtilities.dp(value ? 64 : 32);
@@ -442,7 +444,28 @@ public class CropAreaView extends ViewGroup {
         }
     }
 
+    /** LuxGram: the corners lie where Android waits for "back". There the finger belongs to the frame, 200 dp for each edge is all that Android gives. */
+    private void luxKeepCorners() {
+        if (Build.VERSION.SDK_INT < 29) {
+            return;
+        }
+        final int half = AndroidUtilities.dp(50), width = getWidth(), top = (int) actualRect.top, bottom = (int) actualRect.bottom;
+        final java.util.ArrayList<android.graphics.Rect> rects = new java.util.ArrayList<>();
+        if (freeform && width > 0 && !actualRect.isEmpty()) {
+            for (int side = 0; side < 2; side++) {
+                final int left = side == 0 ? 0 : width - half, right = left + half;
+                if (side == 0 ? actualRect.left > half : actualRect.right < width - half) {
+                    continue; // far from the edge
+                }
+                rects.add(new android.graphics.Rect(left, top - half, right, Math.min(top + half, (top + bottom) / 2)));
+                rects.add(new android.graphics.Rect(left, Math.max(bottom - half, (top + bottom) / 2), right, bottom + half));
+            }
+        }
+        setSystemGestureExclusionRects(rects);
+    }
+
     public void updateTouchAreas() {
+        luxKeepCorners();
         int touchPadding = AndroidUtilities.dp(16);
 
         topLeftCorner.set(actualRect.left - touchPadding, actualRect.top - touchPadding, actualRect.left + touchPadding, actualRect.top + touchPadding);

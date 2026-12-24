@@ -3471,14 +3471,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     exclusionRects = new ArrayList<>();
                 }
                 exclusionRects.clear();
-                if (currentEditMode == EDIT_MODE_CROP || switchingToMode == EDIT_MODE_CROP) {
-                    int h = getMeasuredHeight(), w = getMeasuredWidth();
-//                    exclusionRects.add(new Rect(0, 0, AndroidUtilities.dp(50), h));
-//                    exclusionRects.add(new Rect(0, 0, w, AndroidUtilities.dp(100)));
-//                    exclusionRects.add(new Rect(w - AndroidUtilities.dp(50), 0, w, h));
-                    exclusionRects.add(new Rect(0, (h - dp(200)) / 2, dp(100), (h + dp(200)) / 2));
-                    exclusionRects.add(new Rect(w - dp(100), (h - dp(200)) / 2, w, (h + dp(200)) / 2));
-                }
+                // LuxGram: the crop frame asks for its corners itself, see CropAreaView. Android gives 200 dp for a whole edge.
                 setSystemGestureExclusionRects(exclusionRects);
                 invalidate();
             }
@@ -18356,7 +18349,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return false;
         }
         // 2: gestures; with the three buttons "back" is pressed on purpose
-        return android.provider.Settings.Secure.getInt(activityContext.getContentResolver(), "navigation_mode", 0) == 2;
+        return android.provider.Settings.Secure.getInt(activityContext.getContentResolver(), "navigation_mode", 0) >= 2;
     }
 
     public void closePhoto(boolean animated, boolean fromEditMode) {

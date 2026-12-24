@@ -4838,10 +4838,6 @@ public class ChatActivity extends BaseFragment implements
 
             @Override
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                if (Build.VERSION.SDK_INT >= 29) { // LuxGram: own messages lie at the right edge, there a swipe answers and doesn't go back; Android gives no more than 200 dp
-                    setSystemGestureExclusionRects(com.radolyn.ayugram.ExtraOption.NO_SWIPE_REPLY.on || inPreviewMode ? Collections.emptyList()
-                            : Collections.singletonList(new Rect(r - l - AndroidUtilities.dp(40), Math.max(0, b - t - getPaddingBottom() - AndroidUtilities.dp(200)), r - l, b - t - getPaddingBottom())));
-                }
                 if (newsPreviewNeedScroll && newsPreviewShown && getMeasuredHeight() > 0 && getPaddingTop() <= 0) {
                     // [NEWS] The top padding is otherwise first set at the first draw: the post opened from News would show
                     // its first frames laid out from the list's end (a tall post's bottom), then jump to its top when its
