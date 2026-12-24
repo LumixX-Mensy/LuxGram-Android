@@ -2230,7 +2230,9 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         layout.setOrientation(LinearLayout.VERTICAL);
         if (sendingMessageObjects != null) {
             // LuxGram: what will arrive, it changes with the rows under it
-            final com.radolyn.ayugram.LuxForwardPreview luxPreview = com.radolyn.ayugram.LuxForwardPreview.create(getContext(), currentAccount, sendingMessageObjects,
+            final ArrayList<Long> luxChats = new ArrayList<>();
+            for (int a = 0; a < selectedDialogs.size(); a++) luxChats.add(selectedDialogs.keyAt(a));
+            final com.radolyn.ayugram.LuxForwardPreview luxPreview = com.radolyn.ayugram.LuxForwardPreview.create(getContext(), currentAccount, sendingMessageObjects, luxChats,
                     frameLayout2.getTag() != null ? commentTextView.getText() : null, com.radolyn.ayugram.LuxForward.room(view, com.radolyn.ayugram.LuxForward.hasCaption(sendingMessageObjects) ? 5 : 4), resourcesProvider);
             if (luxPreview != null) {
                 layout.addView(luxPreview, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT, 8, 0, 8, 0));
@@ -2362,7 +2364,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
             sendMessage.setTextColor(getThemedColor(Theme.key_voipgroup_nameText));
             sendMessage.setIconColor(getThemedColor(Theme.key_windowBackgroundWhiteHintText));
         }
-        sendMessage.setTextAndIcon(LocaleController.getString(R.string.SendMessage), R.drawable.msg_send);
+        sendMessage.setTextAndIcon(LocaleController.getString(R.string.Send), R.drawable.msg_send);
         sendMessage.setMinimumWidth(dp(196));
         sendPopupLayout2.addView(sendMessage, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
         sendMessage.setOnClickListener(v -> {

@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
@@ -41,6 +42,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Over the menu of a held "Send" button: the forwarded messages, photos too, as the others will get them. It is made of
@@ -48,6 +50,8 @@ import java.util.ArrayList;
  */
 @SuppressLint("ViewConstructor")
 public final class LuxForwardPreview extends FrameLayout {
+
+    private static final long SERVICE = 777000;
 
     private final int account;
     private final MessagePreviewParams.Messages messages;
@@ -62,18 +66,26 @@ public final class LuxForwardPreview extends FrameLayout {
     private final float scale;
 
     /**
+     * @param chats who gets them
      * @param comment what was written for the forwarded messages, or null
      * @param maxHeight in pixels
      * @return null when there is nothing to show
      */
-    public static LuxForwardPreview create(Context context, int account, ArrayList<MessageObject> forwarded, CharSequence comment, int maxHeight, Theme.ResourcesProvider resources) {
+    public static LuxForwardPreview create(Context context, int account, ArrayList<MessageObject> forwarded, List<Long> chats, CharSequence comment, int maxHeight, Theme.ResourcesProvider resources) {
         if (forwarded == null || forwarded.isEmpty() || maxHeight < dp(90)) {
             return null;
         }
         try {
-            // the maker of the messages wants the chat they go to: Saved Messages, so that they look like sent by me
+            // In Saved Messages and secret chats a cell never draws "Forwarded from", then any other chat will do.
+            long to = SERVICE;
+            for (long chat : chats) {
+                if (chat != UserConfig.getInstance(account).getClientUserId() && !DialogObject.isEncryptedDialog(chat)) {
+                    to = chat;
+                    break;
+                }
+            }
             final MessagePreviewParams params = new MessagePreviewParams(false, false, false);
-            params.updateForward(new ArrayList<>(forwarded), UserConfig.getInstance(account).getClientUserId());
+            params.updateForward(new ArrayList<>(forwarded), to);
             return params.forwardMessages == null ? null : new LuxForwardPreview(context, account, params.forwardMessages, comment, maxHeight, resources);
         } catch (Exception e) {
             FileLog.e(e);

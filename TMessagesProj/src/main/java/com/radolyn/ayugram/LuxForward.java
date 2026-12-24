@@ -22,6 +22,7 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -90,25 +91,21 @@ public final class LuxForward {
     }
 
     /**
-     * And for several chats at once: the messages as they will arrive and two rows with a tick. The menu stays open, so
+     * And for several chats at once: the messages as they will arrive and two rows. The menu stays open, so
      * both can be chosen before "Send". hide: [0] the name, [1] the caption.
      */
-    public static void add(ItemOptions options, View anchor, int account, ArrayList<MessageObject> messages, CharSequence comment, boolean[] hide, int otherRows, Theme.ResourcesProvider resources) {
+    public static void add(ItemOptions options, View anchor, int account, ArrayList<MessageObject> messages, List<Long> chats, CharSequence comment, boolean[] hide, int otherRows, Theme.ResourcesProvider resources) {
         final boolean captions = hasCaption(messages);
         hide[1] &= captions;
-        final LuxForwardPreview preview = LuxForwardPreview.create(options.getContext(), account, messages, comment, room(anchor, otherRows + (captions ? 2 : 1)), resources);
+        final LuxForwardPreview preview = LuxForwardPreview.create(options.getContext(), account, messages, chats, comment, room(anchor, otherRows + (captions ? 2 : 1)), resources);
         if (preview != null) {
             options.addView(preview, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 6, 6, 6, 4));
         }
-        final ActionBarMenuSubItem name = options.addChecked(), caption = captions ? options.addChecked() : null;
-        name.setText(LocaleController.getString(R.string.HideSendersName));
-        if (caption != null) {
-            caption.setText(LocaleController.getString(R.string.HideCaption));
-        }
+        final ActionBarMenuSubItem name = options.add(), caption = captions ? options.add() : null;
         final Runnable update = () -> {
-            name.setChecked(hide[0]);
+            name.setTextAndIcon(nameText(hide[0], messages.size() > 1), NAME_ICON);
             if (caption != null) {
-                caption.setChecked(hide[1]);
+                caption.setTextAndIcon(captionText(hide[1]), CAPTION_ICON);
             }
             if (preview != null) {
                 preview.hide(hide[0], hide[1]);
