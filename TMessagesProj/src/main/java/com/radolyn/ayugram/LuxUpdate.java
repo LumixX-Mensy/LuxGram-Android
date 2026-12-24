@@ -47,6 +47,8 @@ public final class LuxUpdate {
     private static final long PERIOD = 12 * 60 * 60 * 1000L;
     private static final long RETRY = 60 * 60 * 1000L;
     private static final long REMIND = 3 * 24 * 60 * 60 * 1000L;
+    /** an answer that fresh is not asked for again when a button is pressed */
+    private static final long FRESH = 60 * 1000L;
     private static final int TIMEOUT = 20_000;
     private static final int TRIES = 4;
 
@@ -91,7 +93,8 @@ public final class LuxUpdate {
     // everything below belongs to the main thread
     private static Version found = load();
     private static boolean checking;
-    private static long lastTry;
+    private static final java.util.ArrayList<Answer> waiting = new java.util.ArrayList<>();
+    private static long lastTry, lastAnswer;
     private static Download download;
 
     private LuxUpdate() {}
@@ -175,20 +178,50 @@ public final class LuxUpdate {
         show(activity);
     }
 
-    public static void show(Activity activity) {
-        try {
-            new LuxUpdateSheet(activity, found).show();
-        } catch (Exception e) {
-            FileLog.e(e);
+    /**
+     * What was found some hours ago may be not the newest any more, and nobody wants to update twice in a row. So every
+     * button asks GitHub first; without an answer it goes on with what is known.
+     */
+    private static void fresh(Runnable then) {
+        if (Math.abs(System.currentTimeMillis() - lastAnswer) < FRESH) {
+            then.run();
+        } else {
+            check(known -> then.run());
         }
     }
 
+    private static boolean isGone(Activity activity) {
+        return activity == null || activity.isFinishing() || activity.isDestroyed() || ApplicationLoader.mainInterfacePaused;
+    }
+
+    public static void show(Activity activity) {
+        fresh(() -> {
+            if (found == null || isDownloading() || isGone(activity)) {
+                return;
+            }
+            try {
+                new LuxUpdateSheet(activity, found).show();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
+    }
+
     public static void check(Answer answer) {
-        if (checking || !isAvailable()) {
+        if (!isAvailable()) {
+            return;
+        }
+        if (answer != null) {
+            waiting.add(answer);
+        }
+        if (checking) {
             return;
         }
         checking = true;
         lastTry = System.currentTimeMillis();
+        if (found != null) {
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+        }
         new Thread(() -> {
             JSONObject list = null;
             Version version = null;
@@ -203,10 +236,15 @@ public final class LuxUpdate {
             AndroidUtilities.runOnUIThread(() -> {
                 checking = false;
                 if (newest != null) {
+                    lastAnswer = System.currentTimeMillis();
                     set(newest, json);
+                } else if (found != null) {
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
                 }
-                if (answer != null) {
-                    answer.run(newest != null);
+                final Answer[] answers = waiting.toArray(new Answer[0]);
+                waiting.clear();
+                for (Answer one : answers) {
+                    one.run(newest != null);
                 }
             });
         }, "luxUpdateCheck").start();
@@ -296,11 +334,15 @@ public final class LuxUpdate {
 
     /** Gets the APK and hands it to Android, which asks the user once more. What was already received is not received again. */
     public static void start(Activity activity) {
+        fresh(() -> begin(activity));
+    }
+
+    private static void begin(Activity activity) {
         if (found == null || download != null) {
             return;
         }
         if (file() != null) {
-            install(activity);
+            open(activity);
             return;
         }
         download = new Download(found);
@@ -316,9 +358,14 @@ public final class LuxUpdate {
         }
     }
 
+    /** When a newer one has come out since it was downloaded, that one is downloaded and installed instead. */
     public static void install(Activity activity) {
+        start(activity);
+    }
+
+    private static void open(Activity activity) {
         final File file = file();
-        if (file == null || activity == null) {
+        if (file == null || isGone(activity)) {
             return;
         }
         LuxInstall.start(activity, file, () -> {
@@ -394,9 +441,16 @@ public final class LuxUpdate {
                 }
                 if (ok) {
                     install(activity);
-                } else {
-                    LuxUpdateSheet.say(text);
+                    return;
                 }
+                // the file goes away when the next version is published
+                check(known -> {
+                    if (found != null && !found.sha256.equals(version.sha256)) {
+                        begin(LaunchActivity.instance);
+                    } else {
+                        LuxUpdateSheet.say(text);
+                    }
+                });
             });
         }
 

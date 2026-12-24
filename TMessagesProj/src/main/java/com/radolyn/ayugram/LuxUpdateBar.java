@@ -46,6 +46,9 @@ public class LuxUpdateBar extends IUpdateLayout {
         bar.setTranslationY(dp(44));
         bar.setBackground(Theme.getSelectorDrawable(0x40ffffff, false));
         bar.setOnClickListener(v -> {
+            if (LuxUpdate.isChecking()) {
+                return;
+            }
             if (LuxUpdate.isDownloading()) {
                 LuxUpdate.cancel();
             } else if (LuxUpdate.file() != null) {
@@ -106,6 +109,8 @@ public class LuxUpdateBar extends IUpdateLayout {
                 icon.setIcon(MediaActionDrawable.ICON_CANCEL, true, animated);
                 icon.setProgress(LuxUpdate.progress(), true);
                 text.setText(percent(), animated);
+            } else if (LuxUpdate.isChecking()) {
+                text.setText(LuxFragment.t("Checking…", "Проверяю…"), animated);
             } else if (LuxUpdate.file() != null) {
                 icon.setIcon(MediaActionDrawable.ICON_UPDATE, true, animated);
                 text.setText(LuxFragment.t("Install the new LuxGram", "Установить новый LuxGram"), animated);
