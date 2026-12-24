@@ -368,6 +368,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         progressViewStyle = progressStyle;
         backgroundColor = getThemedColor(backgroundColorKey = Theme.key_dialogBackground);
         final boolean isDark = AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f;
+        // LuxGram: the picture behind the dialog has no playing video in it, so over an opened video the dialog was hardly there
+        final boolean overMedia = isDark && progressStyle != ALERT_TYPE_SPINNER
+            && org.telegram.ui.PhotoViewer.hasInstance() && org.telegram.ui.PhotoViewer.getInstance().isVisible();
+        if (overMedia) {
+            backgroundColor = ColorUtils.blendARGB(backgroundColor, 0xFF000000, 0.4f);
+        }
         blurredNativeBackground = supportsNativeBlur() && progressViewStyle == ALERT_TYPE_MESSAGE;
         // the snapshot is blurred once on the CPU, so it needs no RenderEffect: below it the blur setting is hidden
         blurredBackground = (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH
@@ -376,7 +382,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         backgroundPaddings = new Rect();
         if (progressStyle != ALERT_TYPE_SPINNER || blurredBackground) {
             shadowDrawable = context.getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
-            blurOpacity = progressStyle == ALERT_TYPE_SPINNER ? 0.55f : (isDark ? com.radolyn.ayugram.LuxLiquid.on() ? 0.52f : 0.80f : 0.985f);
+            blurOpacity = progressStyle == ALERT_TYPE_SPINNER ? 0.55f : overMedia ? 0.95f : (isDark ? com.radolyn.ayugram.LuxLiquid.on() ? 0.52f : 0.80f : 0.985f);
             shadowDrawable.setColorFilter(new PorterDuffColorFilter(backgroundColor, PorterDuff.Mode.MULTIPLY));
             shadowDrawable.getPadding(backgroundPaddings);
         }
