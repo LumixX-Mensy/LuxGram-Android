@@ -73,8 +73,8 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                 t("The larger the number, the more details. 640p is recommended: Telegram doesn't show circles larger, so there is no point in more.",
                         "Чем больше число, тем больше деталей на видео. Рекомендуется 640p: крупнее Telegram кружочки не показывает, выше ставить смысла нет.")));
         squareResolution = own(sizes(context, true,
-                t("A square is sent as it was recorded, so more really gives more details. 720p is recommended: clear and quick to send. 4K files are very large.",
-                        "Квадрат уходит таким, каким снят, поэтому больше здесь правда значит чётче. Рекомендуется 720p: чётко и быстро отправляется. В 4K файлы очень тяжёлые.")));
+                t("A square is sent as it was recorded, so more really gives more details. 1080p is recommended: very clear, and the file is not too heavy yet. 720p is sent faster, 4K files are very large.",
+                        "Квадрат уходит таким, каким снят, поэтому больше здесь правда значит чётче. Рекомендуется 1080p: очень чётко, и файл ещё не слишком тяжёлый. 720p отправляется быстрее, а в 4K файлы очень тяжёлые.")));
 
         frames = own(new LuxTiles(context, getResourceProvider(), t("Frames per second", "Кадров в секунду"),
                 t("60 is smoother. If one of the cameras can't do it, the recording goes on at 30. In 4K LuxGram asks the camera for 60 too: the first time with each camera it checks for about a second whether the phone gives it, and if not, records at 30. 4K at 60 shows a narrower view and heats the phone more.",
@@ -89,8 +89,8 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                 t("How much data each second of the video gets: more is cleaner, but heavier. 4 Mbps is recommended: at 640p the eye sees no difference above it, and the video is sent faster.",
                         "Сколько данных достаётся каждой секунде видео: больше значит чище, но тяжелее. Рекомендуется 4 Мбит/с: на 640p выше разницы уже не видно, а отправка быстрее.")));
         squareBitrate = own(bitrates(context, true,
-                t("8 Mbps is recommended for 720p. For 1080p take 12, for 4K “Max”, as much as the phone's own camera gives.",
-                        "Для 720p рекомендуется 8 Мбит/с. Для 1080p бери 12, для 4K «Макс.», это примерно столько же, сколько у родной камеры.")));
+                t("12 Mbps is recommended for 1080p. For 720p 8 is enough, for 4K take “Max”, as much as the phone's own camera gives.",
+                        "Для 1080p рекомендуется 12 Мбит/с. Для 720p хватит 8, для 4K бери «Макс.», это примерно столько же, сколько у родной камеры.")));
 
         camera = own(new LuxTiles(context, getResourceProvider(), t("Picture from the camera", "Картинка с камеры"),
                 t("What the video is made from. “Best” takes the largest picture and the best processing, “Low” saves battery.",
@@ -105,7 +105,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
 
     private LuxTiles sizes(Context context, boolean square, String about) {
         final RoundVideoSession.OutputResolution[] sizes = square ? SQUARE_SIZES : CIRCLE_SIZES;
-        final int best = 2; // 640 or 720
+        final int best = square ? 1 : 2; // 1080 or 640
         final String[] names = new String[sizes.length], labels = new String[sizes.length];
         for (int i = 0; i < sizes.length; i++) {
             names[i] = resolutionLabel(sizes[i]);
@@ -122,7 +122,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
 
     private LuxTiles bitrates(Context context, boolean square, String about) {
         final org.telegram.utils.settings.IntSetting setting = square ? SharedSettings.squareVideoBitrate : SharedSettings.roundVideoVideoBitrate;
-        final int best = square ? 3 : 4; // 8 or 4 Mbps
+        final int best = square ? 2 : 4; // 12 or 4 Mbps
         final String[] labels = new String[BITRATES.length];
         java.util.Arrays.fill(labels, t("Mbps", "Мбит/с"));
         labels[0] = t("like the camera", "как у камеры");

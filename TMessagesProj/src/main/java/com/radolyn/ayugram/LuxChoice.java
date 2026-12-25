@@ -45,7 +45,13 @@ public enum LuxChoice {
     GLASS_TINT("liquidTint", 0,
         new String[]{"Shade of the glass", "Оттенок стекла"},
         new String[]{"Clear", "Прозрачное"}, new String[]{"Green", "Зелёное"}, new String[]{"Blue", "Синее"}, new String[]{"Red", "Красное"},
-        new String[]{"Purple", "Фиолетовое"}, new String[]{"Pink", "Розовое"}, new String[]{"Amber", "Янтарное"}, new String[]{"Turquoise", "Бирюзовое"});
+        new String[]{"Purple", "Фиолетовое"}, new String[]{"Pink", "Розовое"}, new String[]{"Amber", "Янтарное"}, new String[]{"Turquoise", "Бирюзовое"}),
+
+    /** The colours are {@link LuxSend#COLORS}. */
+    SEND_COLOR("sendColor", 0,
+        new String[]{"Colour of the send button", "Цвет кнопки отправки"},
+        new String[]{"Blue", "Синий"}, new String[]{"Purple", "Фиолетовый"}, new String[]{"Turquoise", "Бирюзовый"}, new String[]{"Green", "Зелёный"},
+        new String[]{"Red", "Красный"}, new String[]{"Pink", "Розовый"}, new String[]{"Orange", "Оранжевый"});
 
     private static final int[] SEEK_SECONDS = {5, 10, 15, 30, 60};
 

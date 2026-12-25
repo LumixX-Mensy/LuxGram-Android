@@ -61,7 +61,7 @@ public class LuxColors extends View {
         final float step = step(), radius = Math.min(dp(13), step / 2f - dp(5)), cy = getHeight() / 2f - dp(2);
         for (int i = 0; i < rings.length; i++) {
             final int answer = order[i];
-            final int color = answer == 0 ? Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resources) : colors[answer];
+            final int color = answer == 0 && colors[0] == 0 ? Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resources) : colors[answer];
             final float cx = dp(12) + step * (i + 0.5f), on = rings[i].set(choice.value == answer);
             paint.setColor(color);
             paint.setStyle(Paint.Style.FILL);

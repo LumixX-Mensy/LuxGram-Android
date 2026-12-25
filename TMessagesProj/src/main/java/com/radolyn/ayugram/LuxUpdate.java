@@ -57,12 +57,42 @@ public final class LuxUpdate {
         void run(boolean known);
     }
 
+    /** What has changed since the installed version, instead of the whole APK. */
+    private static final class Patch {
+
+        final String file, sha256;
+        final long size;
+
+        private Patch(JSONObject json) {
+            file = json.optString("file");
+            sha256 = json.optString("sha256").toLowerCase(Locale.US);
+            size = json.optLong("size");
+        }
+
+        /** @return null when there is none for this very APK */
+        static Patch find(JSONObject json, long whole) {
+            final org.json.JSONArray all = json.optJSONArray("patches");
+            for (int i = 0; all != null && i < all.length(); i++) {
+                final JSONObject one = all.optJSONObject(i);
+                if (one == null || one.optInt("from") != BuildConfig.LUXGRAM_BUILD || one.optLong("from_size") != LuxPatch.installed().length()) {
+                    continue;
+                }
+                final Patch patch = new Patch(one);
+                if (patch.size > 0 && patch.size < whole && patch.file.matches("[A-Za-z0-9._-]{1,80}\\.patch") && patch.sha256.matches("[0-9a-f]{64}")) {
+                    return patch;
+                }
+            }
+            return null;
+        }
+    }
+
     public static final class Version {
 
         public final int build;
         public final String name;
         final String file, sha256, news;
         final long size;
+        final Patch patch;
 
         private Version(JSONObject json) throws Exception {
             build = json.getInt("build");
@@ -70,6 +100,7 @@ public final class LuxUpdate {
             file = json.getString("file");
             sha256 = json.getString("sha256").toLowerCase(Locale.US);
             size = json.getLong("size");
+            patch = Patch.find(json, size);
             final String english = json.optString("news_en"), russian = json.optString("news");
             final String missed = missed(json);
             news = missed != null ? missed : LuxFragment.t(TextUtils.isEmpty(english) ? russian : english, russian).trim();
@@ -107,8 +138,9 @@ public final class LuxUpdate {
             return name + " (" + build + ")";
         }
 
+        /** how much has to be downloaded */
         public String size() {
-            return AndroidUtilities.formatFileSize(size);
+            return AndroidUtilities.formatFileSize(patch != null ? patch.size : size);
         }
     }
 
@@ -288,6 +320,7 @@ public final class LuxUpdate {
             cancel();
             delete(new File(folder(), found.file));
             delete(part(found));
+            delete(patchFile(found));
         }
         found = newer ? newest : null;
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
@@ -334,6 +367,10 @@ public final class LuxUpdate {
         return new File(folder(), version.file + "." + version.sha256.substring(0, 8) + ".part");
     }
 
+    private static File patchFile(Version version) {
+        return new File(folder(), version.file + "." + version.sha256.substring(0, 8) + ".patch");
+    }
+
     private static void delete(File file) {
         if (file.exists() && !file.delete()) {
             FileLog.e("cannot delete " + file.getName());
@@ -354,7 +391,8 @@ public final class LuxUpdate {
     }
 
     public static float progress() {
-        return download == null || download.version.size == 0 ? 0 : (float) download.ready / download.version.size;
+        final Download now = download;
+        return now == null || now.whole == 0 ? 0 : Math.min(1f, (float) now.ready / now.whole);
     }
 
     /** Gets the APK and hands it to Android, which asks the user once more. What was already received is not received again. */
@@ -407,7 +445,7 @@ public final class LuxUpdate {
         final Version version;
         final File part, file;
         volatile boolean cancelled;
-        volatile long ready;
+        volatile long ready, whole;
         private int shown = -1;
 
         Download(Version version) {
@@ -415,24 +453,61 @@ public final class LuxUpdate {
             this.version = version;
             part = part(version);
             file = new File(folder(), version.file);
-            ready = part.length();
+            final boolean small = version.patch != null && part.length() == 0;
+            ready = small ? patchFile(version).length() : part.length();
+            whole = small ? version.patch.size : version.size;
+        }
+
+        /** The new APK out of the installed one. When anything at all goes wrong with it, the whole APK is downloaded as before. */
+        private void change() {
+            final File patch = patchFile(version);
+            // it cannot be stopped halfway, so what a cancelled download makes must not get into the file of the next one
+            final File made = new File(patch.getPath() + "." + getId());
+            try {
+                if (get(version.patch.file, patch, version.patch.size) && version.patch.sha256.equals(sha256(patch))
+                        && LuxPatch.apply(patch, made) && made.length() == version.size && version.sha256.equals(sha256(made))
+                        && !cancelled && made.renameTo(part)) {
+                    delete(patch);
+                    return;
+                }
+                FileLog.e("the small update did not work, the whole one is taken");
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            delete(made);
+            if (!cancelled) {
+                delete(patch);
+            }
+        }
+
+        private boolean get(String name, File to, long size) {
+            for (int i = 0; i < TRIES && !cancelled; i++) {
+                try {
+                    if (i > 0) {
+                        Thread.sleep(2000L * i);
+                    }
+                    receive(name, to, size);
+                    if (to.length() == size) {
+                        return true;
+                    }
+                } catch (Exception e) {
+                    FileLog.e(e);
+                }
+            }
+            return false;
         }
 
         @Override
         public void run() {
             String problem = LuxFragment.t("The new version could not be downloaded. Try again a bit later.", "Не получилось скачать обновление. Попробуй чуть позже.");
-            boolean done = false;
-            for (int i = 0; i < TRIES && !done && !cancelled; i++) {
-                try {
-                    if (i > 0) {
-                        Thread.sleep(2000L * i);
-                    }
-                    receive();
-                    done = part.length() == version.size;
-                } catch (Exception e) {
-                    FileLog.e(e);
+            if (version.patch != null && part.length() == 0) {
+                change();
+                if (part.length() == 0) {
+                    whole = version.size;
+                    ready = 0;
                 }
             }
+            boolean done = !cancelled && get(version.file, part, version.size);
             if (done && !cancelled) {
                 done = false;
                 try {
@@ -479,15 +554,15 @@ public final class LuxUpdate {
             });
         }
 
-        private void receive() throws IOException {
-            long from = part.length();
-            if (from > version.size) {
-                delete(part);
+        private void receive(String name, File to, long size) throws IOException {
+            long from = to.length();
+            if (from > size) {
+                delete(to);
                 from = 0;
-            } else if (from == version.size) {
+            } else if (from == size) {
                 return;
             }
-            final HttpURLConnection connection = open(version.file, from);
+            final HttpURLConnection connection = open(name, from);
             try {
                 final int code = connection.getResponseCode();
                 final boolean more = code == HttpURLConnection.HTTP_PARTIAL;
@@ -495,16 +570,16 @@ public final class LuxUpdate {
                     throw new IOException("answer " + code);
                 }
                 ready = more ? from : 0;
-                try (InputStream stream = connection.getInputStream(); FileOutputStream output = new FileOutputStream(part, more)) {
+                try (InputStream stream = connection.getInputStream(); FileOutputStream output = new FileOutputStream(to, more)) {
                     final byte[] buffer = new byte[64 * 1024];
                     int read;
                     while (!cancelled && (read = stream.read(buffer)) > 0) {
                         output.write(buffer, 0, read);
                         ready += read;
-                        if (ready > version.size) {
+                        if (ready > size) {
                             throw new IOException("the file is longer than it should be");
                         }
-                        final int percent = (int) (ready * 100 / version.size);
+                        final int percent = (int) (ready * 100 / size);
                         if (percent != shown) {
                             shown = percent;
                             AndroidUtilities.runOnUIThread(() -> {

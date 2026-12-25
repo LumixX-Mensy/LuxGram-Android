@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <android/bitmap.h>
+#include <atomic>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -115,6 +116,9 @@ typedef struct VideoInfo {
     bool seeking = false;
     bool afterEof = false;
     bool isSingleFrame = false;
+    // LuxGram: for frames that are asked for one after another, see nGetFrameAtTime
+    std::atomic<bool> hurry { false };
+    double reachedSec = -1;
 
     struct SwsContextHolder sws_ctx_holder;
 
@@ -680,6 +684,13 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_ui_Components_AnimatedFileNa
     info->seeking = true;
 }
 
+// LuxGram: somebody waits for another frame already, so the last one that is ready is good enough.
+extern "C" JNIEXPORT void JNICALL Java_org_telegram_ui_Components_AnimatedFileNative_nHurry(JNIEnv *env, jclass clazz, jlong ptr) {
+    if (ptr != 0) {
+        ((VideoInfo *) (intptr_t) ptr)->hurry = true;
+    }
+}
+
 void push_time(JNIEnv *env, VideoInfo* info, AVFrame *frame, jintArray data) {
     jint *dataArr = env->GetIntArrayElements(data, 0);
     dataArr[3] = (jint) (1000 * frame->best_effort_timestamp * av_q2d(info->video_stream->time_base));
@@ -699,6 +710,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_telegram_ui_Components_AnimatedFileNa
     VideoInfo *info = (VideoInfo *) (intptr_t) ptr;
     info->seeking = false;   // clear before decoding so shouldAbort() won't bail
     info->afterEof = false;
+    info->reachedSec = -1;
 
     AVRational tb = info->video_stream->time_base;
     int64_t pts = (int64_t) (ms / av_q2d(tb) / 1000);
@@ -904,22 +916,32 @@ extern "C" JNIEXPORT int JNICALL Java_org_telegram_ui_Components_AnimatedFileNat
     VideoInfo *info = (VideoInfo *) (intptr_t) ptr;
     info->seeking = false;   // clear before decoding so shouldAbort() won't bail
     info->afterEof = false;
+    info->hurry = false;
 
     AVRational tb = info->video_stream->time_base;
     int64_t pts = (int64_t) (ms / av_q2d(tb) / 1000);
+    double targetSec = ms / 1000.0;
 
-    if (!info->reader->seek(pts)) {
+    // LuxGram: a frame a bit further on is reached without going back to the key frame.
+    bool onward = info->reachedSec >= 0 && targetSec > info->reachedSec && targetSec - info->reachedSec < 3.0;
+    info->reachedSec = -1;
+    if (!onward && !info->reader->seek(pts)) {
         LOGE("can't seek file %s", info->src);
         return 0;
     }
 
-    double targetSec = ms / 1000.0;
     AVFrame *held = av_frame_alloc();   // most recent frame before target (fallback)
     bool haveHeld = false;
     int result = 0;
 
     for (;;) {
         VideoFrameReader::Status st = info->reader->getNextFrame();
+        if (st == VideoFrameReader::Status::Eof && onward && !haveHeld) {
+            onward = false;
+            if (info->reader->seek(pts)) {
+                continue;
+            }
+        }
         if (st != VideoFrameReader::Status::Ok) {
             // Eof: target lies at/after the last frame -> emit the last frame we
             // held. Aborted/Error: give up with no frame.
@@ -927,11 +949,13 @@ extern "C" JNIEXPORT int JNICALL Java_org_telegram_ui_Components_AnimatedFileNat
                 writeFrameToBitmap(env, info, held, data, bitmap);
                 result = 1;
             }
+            info->reachedSec = -1;
             break;
         }
 
         AVFrame *frame = info->reader->frame();
-        if (info->reader->frameTimeSeconds() >= targetSec) {
+        info->reachedSec = info->reader->frameTimeSeconds();
+        if (info->reachedSec >= targetSec || info->hurry) {
             writeFrameToBitmap(env, info, frame, data, bitmap);
             result = 1;
             break;
@@ -955,6 +979,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_telegram_ui_Components_AnimatedFileNa
     if (info->stopped || info->seeking) {
         return 0;
     }
+    info->reachedSec = -1;
 
     AVRational tb = info->video_stream->time_base;
     int64_t startPts = start_time > 0 ? (int64_t) (start_time / av_q2d(tb)) : 0;

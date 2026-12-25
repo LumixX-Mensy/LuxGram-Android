@@ -542,6 +542,13 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         return getFrameAtTime(ms, false);
     }
 
+    public void hurry() {
+        final AnimatedFileNative decoder = mDecoder;
+        if (decoder != null) {
+            decoder.hurry();
+        }
+    }
+
     @AnyThread
     @Nullable
     public Bitmap getFrameAtTime(long ms, boolean precise) {

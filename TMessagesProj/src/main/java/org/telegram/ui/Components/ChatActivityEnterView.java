@@ -9964,6 +9964,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                         x + messageEditText.getWidth() - messageEditText.getPaddingRight(), y + messageEditText.getHeight() - messageEditText.getPaddingBottom());
                     return true;
                 }
+                @Override public boolean isKeyboardOpen() { return keyboardVisible; }
+                @Override public void focusComposer() { if (messageEditText != null) messageEditText.requestFocus(); }
                 @Override public float getFieldTextSize() { return messageEditText != null ? messageEditText.getTextSize() : AndroidUtilities.dp(18); }
                 @Override public void showAiStylesMenu(org.telegram.ui.VoiceLive.VoiceLiveOverlay ov, org.telegram.messenger.Utilities.Callback<Object> onPick) { // [VOICE-LIVE-AI]
                     if (!(parentFragment instanceof ChatActivity)) return;

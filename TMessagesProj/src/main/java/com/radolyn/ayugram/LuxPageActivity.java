@@ -94,6 +94,7 @@ public class LuxPageActivity extends LuxFragment {
     private static final int ROW_BOTTOM_TABS_RESET = 65;
     private static final int ROW_BADGE = 66;
     private static final int ROW_GLASS_TINT = 67;
+    private static final int ROW_SEND_COLOR = 68;
     private static final int OPTIONS = 1000;
 
     private static final int REQUEST_EXPORT = 7301;
@@ -108,7 +109,7 @@ public class LuxPageActivity extends LuxFragment {
     private LuxPreview preview, messages;
     private LuxTick metadata;
     private LuxTiles silent, mark, doubleTap, seek, voices;
-    private LuxColors colors, drops;
+    private LuxColors colors, drops, sends;
     private LuxStyles styles;
     private LuxMenuEditor menu;
     private LuxTabsEditor tabs;
@@ -164,6 +165,11 @@ public class LuxPageActivity extends LuxFragment {
                 preview = own(new LuxPreview.ChatList(context, resources));
                 messages = own(new LuxMessages(context, resources, this::lookMessages));
                 drops = own(new LuxColors(context, resources, LuxChoice.GLASS_TINT, LuxLiquid.HUES, new int[]{0, 1, 7, 2, 4, 5, 3, 6}, this::pickGlass));
+                sends = own(new LuxColors(context, resources, LuxChoice.SEND_COLOR, LuxSend.COLORS, new int[]{0, 1, 2, 3, 6, 4, 5}, color -> {
+                    LuxChoice.SEND_COLOR.set(color);
+                    repaintGlass.run(); // the open chats below have the button already
+                    changed();
+                }));
                 break;
             case STYLE:
                 preview = messages = own(new LuxMessages(context, resources, this::lookMessages));
@@ -421,6 +427,11 @@ public class LuxPageActivity extends LuxFragment {
         header(items, "Style", "Стиль");
         items.add(LuxRow.value(ROW_STYLE_PAGE, R.drawable.msg_theme, t("Change style", "Изменить стиль"),
                 t("Ten ready looks in one tap", "Десять готовых оформлений в один тап"), null));
+        gap(items);
+
+        header(items, "Send button", "Кнопка отправки");
+        items.add(LuxRow.value(ROW_SEND_COLOR, 0, LuxChoice.SEND_COLOR.title(), null, LuxChoice.SEND_COLOR.name(LuxChoice.SEND_COLOR.value)));
+        items.add(card(sends));
         gap(items);
 
         header(items, "Liquid glass", "Жидкое стекло");

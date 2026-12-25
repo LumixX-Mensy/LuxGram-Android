@@ -67,6 +67,11 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
 
     private VideoSeekPreviewImageDelegate delegate;
 
+    /** LuxGram: a short video often has one key frame only, so in it the very frame under the finger is looked for. */
+    private static final long EXACT = 5 * 60 * 1000L, EXACT_FROM_NETWORK = 60 * 1000L;
+    private final Object fileLock = new Object();
+    private boolean exact;
+
     private PhotoViewerWebView webView;
     private double lastPosition;
     private boolean isYoutube, drawStoryBoard;
@@ -110,7 +115,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
 
         storyBoardsReceiver.setDelegate((imageReceiver, set, thumb, memCache) -> {
             if (set) {
-                if (webView == null && storyBoardMap == null) {
+                if (webView == null && (storyBoardMap == null || exact && bitmapToDraw != null)) {
                     return;
                 }
                 int viewSize = dp(150);
@@ -236,7 +241,8 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
         } else {
             storyBoardsReceiver.setImageBitmap((Drawable) null);
         }
-        drawStoryBoard = usingStoryboard;
+        // the small pictures that came with the video are only there until the first real frame
+        drawStoryBoard = usingStoryboard && !(exact && bitmapToDraw != null);
 
         if (w != 0) {
             pixelWidth = w;
@@ -254,10 +260,17 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
         if (progressRunnable != null) {
             Utilities.globalQueue.cancelRunnable(progressRunnable);
         }
-        if (usingStoryboard) return;
-        AnimatedFileDrawable file = fileDrawable;
-        if (file != null) {
-            file.resetStream(false);
+        if (usingStoryboard && !exact) return;
+        final boolean precise = exact;
+        synchronized (fileLock) {
+            AnimatedFileDrawable file = fileDrawable;
+            if (file != null) {
+                if (precise) {
+                    file.hurry();
+                } else {
+                    file.resetStream(false);
+                }
+            }
         }
         Utilities.globalQueue.postRunnable(progressRunnable = () -> {
             if (fileDrawable == null) {
@@ -265,7 +278,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
                 return;
             }
             final int bitmapSize = Math.max(200, dp(100));
-            Bitmap bitmap = fileDrawable.getFrameAtTime(time, false);
+            Bitmap bitmap = fileDrawable.getFrameAtTime(time, precise);
 //            final long resultedTime = fileDrawable.getProgressMs();
 //            if (Math.abs(time - resultedTime) > Math.max(1500, 0.10f * duration)) {
 //                bitmap = fileDrawable.getFrameAtTime(time, true);
@@ -297,6 +310,9 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
             Bitmap bitmapFinal = bitmap;
             AndroidUtilities.runOnUIThread(() -> {
                 if (bitmapFinal != null) {
+                    if (precise) {
+                        drawStoryBoard = false;
+                    }
                     if (bitmapToDraw != null) {
                         if (bitmapToRecycle != null) {
                             bitmapToRecycle.recycle();
@@ -338,6 +354,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
     public void open(MessageObject messageObject, VideoPlayer videoPlayer) {
         if (videoPlayer == null) return;
         final TLRPC.Document storyboardMapDocument = findDocumentByMimeType(messageObject, "application/x-tgstoryboardmap");
+        final long length = videoPlayer.getDuration() > 0 ? videoPlayer.getDuration() : (long) (messageObject.getDuration() * 1000);
         final boolean isCached;
         if (videoPlayer.getQualitiesCount() > 0) {
             VideoPlayer.VideoUri suitableUri = null;
@@ -357,9 +374,10 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
                 }
             }
             isCached = suitableUri == null || suitableUri.isCached();
+            exact = length > 0 && length <= (isCached ? EXACT : EXACT_FROM_NETWORK);
             if (isCached) {
                 open(messageObject, suitableUri);
-            } else if (storyboardMapDocument != null) {
+            } else if (storyboardMapDocument != null && !exact) {
                 // LuxGram: a video that is not downloaded has a preview too, the small pictures that came with it
                 openPictures(smallest.uri, videoPlayer.getDuration());
             } else {
@@ -369,6 +387,7 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
         } else {
             final Uri uri = videoPlayer.getCurrentUri();
             isCached = uri != null && "file".equalsIgnoreCase(uri.getScheme());
+            exact = length > 0 && length <= (isCached ? EXACT : EXACT_FROM_NETWORK);
             open(messageObject, uri);
         }
 
@@ -685,9 +704,11 @@ public class VideoSeekPreviewImage extends View implements NotificationCenter.No
         }
         Utilities.globalQueue.postRunnable(() -> {
             pendingProgress = 0.0f;
-            if (fileDrawable != null) {
-                fileDrawable.recycle();
-                fileDrawable = null;
+            synchronized (fileLock) {
+                if (fileDrawable != null) {
+                    fileDrawable.recycle();
+                    fileDrawable = null;
+                }
             }
         });
         setVisibility(INVISIBLE);

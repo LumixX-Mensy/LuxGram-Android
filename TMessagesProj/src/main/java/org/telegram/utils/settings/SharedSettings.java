@@ -28,20 +28,26 @@ public final class SharedSettings {
 
     /** LuxGram: squares have their own quality, nothing makes them smaller before sending. */
     public static final EnumSetting<RoundVideoSession.OutputResolution> squareVideoOutputResolution =
-        EnumSetting.of("lux_square_output_resolution", RoundVideoSession.OutputResolution.P720);
+        EnumSetting.of("lux_square_output_resolution", RoundVideoSession.OutputResolution.P1080);
 
     public static final IntSetting squareVideoBitrate =
-        IntSetting.of("lux_square_video_bitrate", 8_000_000);
+        IntSetting.of("lux_square_video_bitrate", 12_000_000);
 
     /** Who recorded squares before they had their own quality keeps the chosen one. */
     private static void splitQuality() {
         final android.content.SharedPreferences store = SettingsPreferences.get();
-        if (store.contains("lux_square_output_resolution")) return;
+        if (store.contains("lux_square_output_resolution")) {
+            // who has 720 from the time when 8 Mbps was the default keeps the size of the files
+            if (!store.contains("lux_square_video_bitrate") && squareVideoOutputResolution.get() == RoundVideoSession.OutputResolution.P720) {
+                squareVideoBitrate.set(8_000_000);
+            }
+            return;
+        }
         if (roundVideoSquare.get() && store.contains("lux_round_output_resolution")) {
             squareVideoOutputResolution.set(roundVideoOutputResolution.get());
             squareVideoBitrate.set(roundVideoVideoBitrate.get());
         } else {
-            squareVideoOutputResolution.set(RoundVideoSession.OutputResolution.P720);
+            squareVideoOutputResolution.set(RoundVideoSession.OutputResolution.P1080);
         }
     }
 

@@ -240,6 +240,13 @@ target_sources(${NATIVE_LIB} PRIVATE tinyasr_jni.c)
 target_sources(${NATIVE_LIB} PRIVATE lux/lux_voice.cpp lux/lux_voice_jni.cpp)
 set_property(SOURCE lux/lux_voice.cpp APPEND PROPERTY COMPILE_OPTIONS -O3)
 
+# LuxGram: small updates. What is packed in the new APK has to come out byte for byte, so zlib of the phone is of no use for it.
+set(LUX_PATCH_SOURCES lux/patch/lux_patch.cpp lux/patch/lux_patch_jni.cpp lux/patch/z/adler32.c lux/patch/z/deflate.c lux/patch/z/trees.c
+        lux/patch/z/zutil.c lux/patch/z/inflate.c lux/patch/z/inftrees.c lux/patch/z/inffast.c)
+target_sources(${NATIVE_LIB} PRIVATE ${LUX_PATCH_SOURCES})
+set_property(SOURCE ${LUX_PATCH_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -O2)
+set_property(SOURCE ${LUX_PATCH_SOURCES} APPEND PROPERTY COMPILE_DEFINITIONS LUX_PATCH_OWN Z_PREFIX Z_SOLO NO_GZIP)
+
 # Compile JNI directly into the shared library so archive extraction cannot drop its exports.
 set(PRISMA_BRIDGE_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/prisma/bridge/PrismaEngine.cpp"

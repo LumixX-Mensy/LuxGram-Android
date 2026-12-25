@@ -86,6 +86,14 @@ public class AnimatedFileNative {
         prepareToSeek(mNativePtr);
     }
 
+    /** LuxGram: another frame is wanted already, the one that is being looked for may be a bit earlier. */
+    public void hurry() {
+        checkNotDestroyed();
+        nHurry(mNativePtr);
+    }
+
+    private static native void nHurry(long ptr);
+
     public boolean isDestroyed() {
         return mRecycled.get();
     }

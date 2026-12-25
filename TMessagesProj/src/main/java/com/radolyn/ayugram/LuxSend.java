@@ -18,27 +18,31 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 /** The "Send" button in the colours of the LuxGram icon and the glass strip of a recorded voice message. */
 public final class LuxSend {
 
-    private static final int TOP = 0xFF9A5CFF, BOTTOM = 0xFF4A1FB0;
+    /** The order is the one of {@link LuxChoice#SEND_COLOR}. */
+    static final int[] COLORS = {0xFF3F97FF, 0xFF9A5CFF, 0xFF22C3C9, 0xFF35C46A, 0xFFF5505F, 0xFFFF6BB5, 0xFFFF9F2E};
+    private static final int[] BOTTOMS = {0xFF1560D8, 0xFF4A1FB0, 0xFF0A7F8C, 0xFF117F3F, 0xFFB91A31, 0xFFC02A78, 0xFFD96A0B};
 
     private final Matrix matrix = new Matrix();
     private final RectF line = new RectF();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private Shader violet, rim, light;
+    private Shader drop, rim, light;
+    private int chosen = -1;
 
     public LuxSend() {
         edge.setStyle(Paint.Style.STROKE);
     }
 
-    /** Fills with the violet of the icon; the circle is in the right bottom corner of a view. */
+    /** Fills with the chosen colour; the circle is in the right bottom corner of a view. */
     public void fill(Paint background, int width, int height) {
-        if (violet == null) {
-            violet = new LinearGradient(0, 0, 1, 1, TOP, BOTTOM, Shader.TileMode.CLAMP);
+        if (chosen != LuxChoice.SEND_COLOR.value) {
+            chosen = LuxChoice.SEND_COLOR.value;
+            drop = new LinearGradient(0, 0, 1, 1, COLORS[chosen], BOTTOMS[chosen], Shader.TileMode.CLAMP);
         }
         final float size = dp(44);
         matrix.setScale(size, size);
         matrix.postTranslate(width - size, height - size);
-        violet.setLocalMatrix(matrix);
-        background.setShader(violet);
+        drop.setLocalMatrix(matrix);
+        background.setShader(drop);
     }
 
     /** The shining edge of a drop of glass. */

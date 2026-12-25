@@ -92,6 +92,10 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         /** [VOICE-FIELD-COVER] a menu / dialog / sheet is over the chat */
         default boolean isChatCovered() { return false; }
         default float getScrimDim() { return 0f; }
+        /** LuxGram: the keyboard is open now, what it types can go to the text of the voice message */
+        default boolean isKeyboardOpen() { return false; }
+        /** LuxGram: the keyboard types into the composer again */
+        default void focusComposer() {}
         /** the preview's trim window: {left 0..1, right 0..1, trimming 0/1}; false = no preview timeline */
         default boolean getTrim(float[] out) { return false; }
         /** the AI style "Enhance" (the dictation's first style) */
@@ -277,7 +281,12 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         FileLog.d("VoiceLive: locked → live: buffered " + (audio.size() * 1000L / (DictationAudio.SAMPLE_RATE * 2)) + " ms, chunks=" + tapChunks
             + " rate=" + tapRate + " source=" + sourceName(tapSource) + " (" + (liveAt - preparedAt) + " ms since start)");
         startRecognizer();
-        if (field) showField(); else showOverlay();
+        if (field) {
+            showField();
+            listenToKeyboard();
+        } else {
+            showOverlay();
+        }
         if (overlay != null) overlay.setDetected(detected); // the overlays are made after the recogniser started
         if (fieldOverlay != null) fieldOverlay.setDetected(detected);
         // languages picked by hand: the recogniser named its language already, inside startRecognizer() — before the
@@ -470,8 +479,8 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
 
     private void pushWords() {
         final java.util.ArrayList<Word> all = allWords();
-        if (editView != null) { // [VOICE-FIELD-EDIT] edited in place: new words go on at the end, the edits stay
-            pushToEdit(all);
+        if (editView != null && !editQuiet) { // [VOICE-FIELD-EDIT] edited in place: new words go on at the end, the edits stay
+            pushToEdit(all, false);
             return;
         }
         if (frozen != null) { // [VOICE-FIELD-STYLE] styled / edited: the trim leaves it alone, later words go on after it
@@ -485,6 +494,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             }
             text = b.toString();
             if (fieldOverlay != null) fieldOverlay.setWords(list, null, false);
+            syncQuiet();
             return;
         }
         final boolean[] cut = cutFlags(all);
@@ -505,6 +515,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         }
         text = b.toString();
         if (fieldOverlay != null) fieldOverlay.setWords(list, java.util.Arrays.copyOf(shownCut, n), trimming);
+        syncQuiet();
     }
 
     private void showField() {
@@ -525,7 +536,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                 @Override public float getTextSize() { return host.getFieldTextSize(); }
                 @Override public float getEditContentHeight() {
                     final org.telegram.ui.Components.EditTextBoldCursor et = editView;
-                    if (et == null) return -1;
+                    if (et == null || editQuiet) return -1;
                     return et.getLayout() != null ? et.getLayout().getHeight() : 0;
                 }
                 @Override public void onTextArea(float l, float t, float r, float b) { placeEdit(l, t, r, b); }
@@ -703,6 +714,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         org.telegram.ui.Dictation.DictationAsr.addListener(downloadsChanged);
         updatePlaceholder();
         pushWords();
+        listenToKeyboard();
         AndroidUtilities.cancelRunOnUIThread(watchdog);
         AndroidUtilities.runOnUIThread(watchdog, 250);
     }
@@ -735,7 +747,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     }
 
     private void fieldEdit() {
-        startEditing(); // user 11-14: a tap edits right in the field (recording or paused), the keyboard comes up
+        startEditing(false); // user 11-14: a tap edits right in the field (recording or paused), the keyboard comes up
     }
 
     // ---------------------------------------------------------------- [VOICE-FIELD-EDIT] editing in place
@@ -747,11 +759,60 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private String lastTail = "";
     private int lastAllSize;
 
-    private void startEditing() {
+    // LuxGram: with the keyboard open the text is edited without a tap on it. The edit view has the keyboard from the
+    // start, but it is "quiet": see-through, following the words, while the field draws them as always. The first typed
+    // letter, deletion or move of the cursor shows it, and from there on it is the usual editing in place.
+    private boolean editQuiet, editSyncing, editHadKeyboard;
+    // LuxGram: Android takes the bar with "Copy" away as soon as the text changes, and while somebody speaks it changes all
+    // the time. So the new words wait until nothing is selected any more.
+    private boolean editWaits;
+
+    private void pushWaiting() {
+        if (!editWaits || editView == null) return;
+        editWaits = false;
+        pushToEdit(allWords(), true);
+    }
+
+    private void listenToKeyboard() {
+        if (editView == null && host.isKeyboardOpen()) startEditing(true);
+    }
+
+    /** the words changed: the quiet edit view gets them too, only the part that differs */
+    private void syncQuiet() {
+        if (editView == null || !editQuiet) return;
+        final android.text.Editable e = editView.getText();
+        if (e == null) return;
+        final int was = e.length(), now = text.length();
+        int same = 0;
+        while (same < was && same < now && e.charAt(same) == text.charAt(same)) same++;
+        if (same == was && same == now) return;
+        editSyncing = true;
+        try {
+            e.replace(same, was, text, same, now);
+            editView.setSelection(editView.length());
+        } finally {
+            editSyncing = false;
+        }
+    }
+
+    private void showQuiet() {
+        if (editView == null || !editQuiet) return;
+        editQuiet = false;
+        editView.setAlpha(1f);
+        text = editView.getText() == null ? "" : editView.getText().toString();
+        editWordsBase = lastAllSize = allWords().size();
+        tailStart = editView.length();
+        lastTail = "";
+        FileLog.d("VoiceLive: field: edited from the open keyboard");
+        if (fieldOverlay != null) fieldOverlay.invalidate();
+    }
+
+    private void startEditing(boolean quiet) {
         if (fieldOverlay == null || state == IDLE) return;
         final ViewGroup root = host.getRoot();
         if (root == null) return;
         if (editView != null) {
+            showQuiet();
             editView.requestFocus();
             AndroidUtilities.showKeyboard(editView);
             return;
@@ -761,6 +822,20 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         // the caret while the field was still its old height, then the scroll was clamped back as the field grew. While
         // the whole text fits the field (≤ MAX_LINES) the edit never scrolls: the lines ride the field's growing edge.
         final org.telegram.ui.Components.EditTextBoldCursor et = new org.telegram.ui.Components.EditTextBoldCursor(context) {
+            @Override
+            protected void onSelectionChanged(int from, int till) {
+                super.onSelectionChanged(from, till);
+                if (editView == this && editQuiet && !editSyncing && (from != length() || till != length())) showQuiet();
+                if (editView == this && editWaits && from == till) {
+                    AndroidUtilities.runOnUIThread(() -> { if (editView == this && !hasSelection()) pushWaiting(); }, 100);
+                }
+            }
+
+            @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                return !(editView == this && editQuiet) && super.dispatchTouchEvent(e); // the field below takes the taps
+            }
+
             @Override
             public void scrollTo(int x, int y) {
                 final android.text.Layout l = getLayout();
@@ -799,6 +874,10 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(android.text.Editable s) {
+                if (editQuiet) {
+                    if (!editSyncing) showQuiet();
+                    return;
+                }
                 text = s.toString();
                 if (fieldOverlay != null) fieldOverlay.invalidate();
             }
@@ -806,6 +885,9 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         final int index = fieldOverlay.getParent() == root ? root.indexOfChild(fieldOverlay) + 1 : root.getChildCount();
         root.addView(et, index, new android.widget.FrameLayout.LayoutParams(1, 1, android.view.Gravity.TOP | android.view.Gravity.LEFT));
         editView = et;
+        editQuiet = quiet;
+        editHadKeyboard = host.isKeyboardOpen();
+        if (quiet) et.setAlpha(0f);
         et.requestFocus();
         AndroidUtilities.runOnUIThread(() -> { if (editView == et) AndroidUtilities.showKeyboard(et); }, 50);
         FileLog.d("VoiceLive: field: editing in place (" + text.length() + " chars, recording " + (state == LIVE ? "on" : "paused") + ")");
@@ -814,9 +896,13 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
 
     /** the recogniser's words after the ones the edit started with → the live tail at the end of the edit text, replaced
      *  as the recogniser revises it; once the user has typed after it (or into it), it's theirs and a new tail starts */
-    private void pushToEdit(java.util.ArrayList<Word> all) {
+    private void pushToEdit(java.util.ArrayList<Word> all, boolean anyway) {
         final android.text.Editable e = editView.getText();
         if (e == null) return;
+        if (!anyway && editView.hasSelection()) {
+            editWaits = true;
+            return;
+        }
         final boolean tailIntact = tailStart >= 0 && tailStart + lastTail.length() == e.length()
             && e.toString().substring(tailStart).equals(lastTail);
         if (!tailIntact) {
@@ -870,16 +956,25 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private void endEditing(boolean keepTextInField) {
         final org.telegram.ui.Components.EditTextBoldCursor et = editView;
         if (et == null) return;
+        if (!editQuiet) pushWaiting();
+        editWaits = false;
         editView = null;
-        text = et.getText() == null ? text : et.getText().toString();
-        frozen = text.trim(); // [VOICE-FIELD-STYLE] the edit stays as it is (no trim, later words after it)
-        frozenBase = allWords().size();
-        if (keepTextInField && fieldOverlay != null) { // the field shows the edited text while it fades
+        final boolean quiet = editQuiet;
+        editQuiet = false;
+        if (!quiet) {
+            text = et.getText() == null ? text : et.getText().toString();
+            frozen = text.trim(); // [VOICE-FIELD-STYLE] the edit stays as it is (no trim, later words after it)
+            frozenBase = allWords().size();
+        }
+        if (!quiet && keepTextInField && fieldOverlay != null) { // the field shows the edited text while it fades
             final java.util.ArrayList<String> one = new java.util.ArrayList<>();
             one.add(text);
             fieldOverlay.setWords(one, null, false);
         }
-        if (et.hasFocus()) AndroidUtilities.hideKeyboard(et);
+        if (et.hasFocus()) {
+            if (editHadKeyboard) host.focusComposer(); // it was open before the voice, it stays
+            else AndroidUtilities.hideKeyboard(et);
+        }
         AndroidUtilities.removeFromParent(et);
     }
 
@@ -905,7 +1000,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
 
     private void fieldRestyle(Object style) {
         if (style == null || styling || fieldOverlay == null) return;
-        if (editView != null) {
+        if (editView != null && !editQuiet) {
             endEditing(false); // the edit becomes the frozen text below
         }
         if (styleSrc == null) {
@@ -933,6 +1028,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                 if (fieldOverlay != null) fieldOverlay.setBusy(false);
                 return;
             }
+            if (editView != null && !editQuiet) endEditing(false); // typed meanwhile
             frozen = result.trim();
             frozenBase = allWords().size();
             if (fieldOverlay != null) {
