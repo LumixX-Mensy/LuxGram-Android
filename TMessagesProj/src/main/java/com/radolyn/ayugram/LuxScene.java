@@ -229,12 +229,12 @@ public final class LuxScene {
             return;
         }
         fill.setColor(Theme.multAlpha(style == null ? LuxLiquid.menu(ground, blind)
-                : ColorUtils.setAlphaComponent(ground, blind ? 0xF2 : LuxLiquid.on() ? 0x80 : 0xC4), alpha));
+                : LuxLiquid.shade(ColorUtils.setAlphaComponent(ground, blind ? 0xF2 : LuxLiquid.on() ? 0x80 : 0xC4)), alpha));
         canvas.drawRoundRect(rect, radius, radius, fill);
         final float width = dpf2(0.9f);
         line.set(rect);
         line.inset(width / 2, width / 2);
-        edgePaint(style == null ? 0x99FFFFFF : style.edge, line, alpha, width);
+        edgePaint(LuxLiquid.light(style == null ? 0x99FFFFFF : style.edge), line, alpha, width);
         canvas.drawRoundRect(line, radius - width / 2, radius - width / 2, edge);
     }
 

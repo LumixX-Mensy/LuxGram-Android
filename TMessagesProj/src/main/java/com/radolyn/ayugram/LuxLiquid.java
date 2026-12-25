@@ -20,6 +20,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LiteMode;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -72,14 +73,84 @@ public final class LuxLiquid {
         }
     }
 
+    /** The order is the one of {@link LuxChoice#GLASS_TINT}. */
+    static final int[] HUES = {0, 0xFF22C55E, 0xFF2F86FF, 0xFFFF3347, 0xFF9250FF, 0xFFFF5CAB, 0xFFFFA21F, 0xFF12C4C9};
+
+    /** The shade that the user has chosen for the glass, 0 for a clear one. */
+    static int hue() {
+        return on() ? HUES[LuxChoice.GLASS_TINT.value] : 0;
+    }
+
+    /** Lays a breath of the chosen shade over a see-through colour. */
+    private static int pour(int color) {
+        final int hue = hue();
+        if (hue == 0) {
+            return color;
+        }
+        final float over = isDark(color | 0xFF000000) ? 0.24f : 0.18f, under = Color.alpha(color) / 255f * (1f - over), sum = over + under;
+        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color | 0xFF000000, hue, over / sum), Math.round(255 * sum));
+    }
+
+    /** The field of a chat and the round buttons near it: text lies on them, so the glass is smoked as above the chat. */
+    public static int field(int color) {
+        return smoke(tint(color));
+    }
+
+    /** The same for a whole drawable: what else is painted with these colours stays as it was. */
+    public static BlurredBackgroundColorProvider field(BlurredBackgroundColorProvider plain) {
+        return new BlurredBackgroundColorProvider() {
+            @Override public int getShadowColor() {
+                return on() ? 0x40000000 : plain.getShadowColor();
+            }
+
+            @Override public int getBackgroundColor() {
+                return field(plain.getBackgroundColor());
+            }
+
+            @Override public int getStrokeColorTop() {
+                return rim(plain.getStrokeColorTop(), true);
+            }
+
+            @Override public int getStrokeColorBottom() {
+                return rim(plain.getStrokeColorBottom(), false);
+            }
+
+            @Override public int getOutlineShadowColor() {
+                return plain.getOutlineShadowColor();
+            }
+
+            @Override public int getOutlineColor() {
+                return plain.getOutlineColor();
+            }
+
+            @Override public float getOutlineWidth() {
+                return plain.getOutlineWidth();
+            }
+
+            @Override public float getShadowRadiusOverride() {
+                return on() ? dpf2(2.25f) : plain.getShadowRadiusOverride();
+            }
+
+            @Override public float getShadowDyOverride() {
+                final float usual = plain.getShadowDyOverride();
+                return on() && usual < 0 ? dpf2(0.6f) : usual; // less than zero stands for "not set"
+            }
+        };
+    }
+
     /** The colour poured into a panel of blurred glass: much thinner than Telegram has it. */
     public static int tint(int color) {
+        return tint(color, true);
+    }
+
+    private static int tint(int color, boolean shaded) {
         final int alpha = Color.alpha(color);
         if (!on() || alpha == 0 || alpha == 255) {
             return color;
         }
         final int most = 0xB0 + (0x20 - 0xB0) * clear / 100;
-        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color | 0xFF000000, 0xFFFFFFFF, 0.10f), Math.min(alpha, most));
+        final int thin = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color | 0xFF000000, 0xFFFFFFFF, 0.10f), Math.min(alpha, most));
+        return shaded ? pour(thin) : thin;
     }
 
     /**
@@ -92,7 +163,7 @@ public final class LuxLiquid {
         if (!on() || alpha == 0 || alpha == 255) {
             return color;
         }
-        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color | 0xFF000000, 0xFF000000, isDark(color | 0xFF000000) ? 0.45f : 0.12f), Math.min(0xE6, alpha + 0x36));
+        return pour(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color | 0xFF000000, 0xFF000000, isDark(color | 0xFF000000) ? 0.45f : 0.12f), Math.min(0xE6, alpha + 0x36)));
     }
 
     /** The rim of a glass panel. The grey line that light themes have below stays: white alone can't be seen on white. */
@@ -100,7 +171,13 @@ public final class LuxLiquid {
         if (color == 0 || !on()) {
             return color;
         }
-        return top ? 0x73FFFFFF : (color & 0xFFFFFF) == 0 ? color : 0x33FFFFFF;
+        return top ? light(0x73FFFFFF) : (color & 0xFFFFFF) == 0 ? color : light(0x33FFFFFF);
+    }
+
+    /** The light on an edge takes a little of the shade as well. */
+    static int light(int color) {
+        final int hue = hue();
+        return hue == 0 ? color : ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color | 0xFF000000, hue, 0.38f), Math.min(255, Color.alpha(color) + 0x1A));
     }
 
     // ---- cards and switches: they stay solid, because text lies on them, and get the light of a glass
@@ -126,7 +203,8 @@ public final class LuxLiquid {
             return;
         }
         final boolean dark = isDark(color);
-        final int accent = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_featuredStickers_addButton), dark ? 0x26 : 0x17);
+        final int hue = hue();
+        final int accent = ColorUtils.setAlphaComponent(hue != 0 ? hue : Theme.getColor(Theme.key_featuredStickers_addButton), dark ? 0x26 : 0x17);
         if (topRadius > 0) {
             if (glowShader == null || glowColor != accent) {
                 glowColor = accent;
@@ -197,6 +275,11 @@ public final class LuxLiquid {
     /** What a popup menu is filled with where no style gives it a colour. */
     static int menu(int color, boolean blind) {
         // text lies on it, so it is never as clear as a panel
-        return ColorUtils.setAlphaComponent(color, blind ? 0xF2 : Math.max(0x80, 0xD8 - clear));
+        return shade(ColorUtils.setAlphaComponent(color, blind ? 0xF2 : Math.max(0x80, 0xD8 - clear)));
+    }
+
+    /** A popup menu of a style with the chosen shade. */
+    static int shade(int color) {
+        return pour(color);
     }
 }

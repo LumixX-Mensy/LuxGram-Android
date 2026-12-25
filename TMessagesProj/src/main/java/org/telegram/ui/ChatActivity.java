@@ -3712,17 +3712,19 @@ public class ChatActivity extends BaseFragment implements
         blurredBackgroundButtonsColorProvider = new BlurredBackgroundColorProviderThemed(themeDelegate, Theme.key_chat_messagePanelBackground) {
             @Override
             public int getBackgroundColor() {
-                return blurredBackgroundColorProvider.getBackgroundColor();
+                return com.radolyn.ayugram.LuxLiquid.field(blurredBackgroundColorProvider.getBackgroundColor());
             }
 
             // [BUTTON-RIM-OFF] user 11-24: no light rim on the bottom buttons (send etc.), Day and Night
             @Override
             public int getStrokeColorTop() {
+                if (com.radolyn.ayugram.LuxLiquid.on()) return com.radolyn.ayugram.LuxLiquid.rim(super.getStrokeColorTop(), true);
                 return 0;
             }
 
             @Override
             public int getStrokeColorBottom() {
+                if (com.radolyn.ayugram.LuxLiquid.on()) return com.radolyn.ayugram.LuxLiquid.rim(super.getStrokeColorBottom(), false);
                 return 0;
             }
         }.setCompactOutlineKey(Theme.key_chat_compact_buttonGlassOutline);
@@ -4707,7 +4709,7 @@ public class ChatActivity extends BaseFragment implements
         chatInputViewsContainer.setClipChildren(false);
         chatInputViewsContainer.setWindowInsetsProvider(windowInsetsStateHolder);
         chatInputViewsContainer.setInputIslandBubbleDrawable(
-            glassBackgroundDrawableFactory.create(chatInputViewsContainer, blurredBackgroundColorProvider));
+            glassBackgroundDrawableFactory.create(chatInputViewsContainer, com.radolyn.ayugram.LuxLiquid.field(blurredBackgroundColorProvider)));
         chatInputViewsContainer.setUnderKeyboardBackgroundDrawable(
             glassBackgroundDrawableFactoryFrosted.create(chatInputViewsContainer, blurredBackgroundColorProvider));
 

@@ -39,7 +39,13 @@ public enum LuxChoice {
         new String[]{"Moving background", "Анимированный фон"},
         new String[]{"Off", "Выключен"}, new String[]{"Northern lights", "Северное сияние"}, new String[]{"Neon pulse", "Неоновый пульс"},
         new String[]{"Ocean", "Океан"}, new String[]{"Fireflies", "Светлячки"}, new String[]{"Stardust", "Звёздная пыль"},
-        new String[]{"Sakura", "Сакура"}, new String[]{"Cyber grid", "Кибер-сетка"});
+        new String[]{"Sakura", "Сакура"}, new String[]{"Cyber grid", "Кибер-сетка"}),
+
+    /** The colours are {@link LuxLiquid#HUES}. */
+    GLASS_TINT("liquidTint", 0,
+        new String[]{"Shade of the glass", "Оттенок стекла"},
+        new String[]{"Clear", "Прозрачное"}, new String[]{"Green", "Зелёное"}, new String[]{"Blue", "Синее"}, new String[]{"Red", "Красное"},
+        new String[]{"Purple", "Фиолетовое"}, new String[]{"Pink", "Розовое"}, new String[]{"Amber", "Янтарное"}, new String[]{"Turquoise", "Бирюзовое"});
 
     private static final int[] SEEK_SECONDS = {5, 10, 15, 30, 60};
 

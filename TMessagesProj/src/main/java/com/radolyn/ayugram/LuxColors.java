@@ -20,17 +20,23 @@ import java.util.function.IntConsumer;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
-/** The colours of the mark of deleted messages, in one line. */
+/** Colours to choose from, in one line. */
 @SuppressLint("ViewConstructor")
 public class LuxColors extends View {
 
     private final Theme.ResourcesProvider resources;
     private final IntConsumer picked;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final AnimatedFloat[] rings = new AnimatedFloat[LuxLook.MARK_ORDER.length];
+    private final LuxChoice choice;
+    private final int[] colors, order;
+    private final AnimatedFloat[] rings;
 
-    public LuxColors(Context context, Theme.ResourcesProvider resources, IntConsumer picked) {
+    public LuxColors(Context context, Theme.ResourcesProvider resources, LuxChoice choice, int[] colors, int[] order, IntConsumer picked) {
         super(context);
+        this.choice = choice;
+        this.colors = colors;
+        this.order = order;
+        rings = new AnimatedFloat[order.length];
         this.resources = resources;
         this.picked = picked;
         for (int i = 0; i < rings.length; i++) rings[i] = new AnimatedFloat(this, 0, 220, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -38,7 +44,7 @@ public class LuxColors extends View {
     }
 
     private void describe() {
-        setContentDescription(LuxChoice.DELETED_COLOR.title() + ": " + LuxChoice.DELETED_COLOR.name(LuxChoice.DELETED_COLOR.value));
+        setContentDescription(choice.title() + ": " + choice.name(choice.value));
     }
 
     @Override
@@ -54,12 +60,24 @@ public class LuxColors extends View {
     protected void onDraw(Canvas canvas) {
         final float step = step(), radius = Math.min(dp(13), step / 2f - dp(5)), cy = getHeight() / 2f - dp(2);
         for (int i = 0; i < rings.length; i++) {
-            final int answer = LuxLook.MARK_ORDER[i];
-            final int color = answer == 0 ? Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resources) : LuxLook.MARK_COLORS[answer];
-            final float cx = dp(12) + step * (i + 0.5f), on = rings[i].set(LuxChoice.DELETED_COLOR.value == answer);
+            final int answer = order[i];
+            final int color = answer == 0 ? Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resources) : colors[answer];
+            final float cx = dp(12) + step * (i + 0.5f), on = rings[i].set(choice.value == answer);
             paint.setColor(color);
             paint.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(cx, cy, radius * (1f - 0.12f * on), paint);
+            final float size = radius * (1f - 0.12f * on);
+            if (choice == LuxChoice.GLASS_TINT) { // drops of glass
+                paint.setAlpha(answer == 0 ? 0x40 : 0xB0);
+                canvas.drawCircle(cx, cy, size, paint);
+                paint.setColor(0x73FFFFFF);
+                canvas.drawOval(cx - size * 0.55f, cy - size * 0.85f, cx + size * 0.55f, cy - size * 0.2f, paint);
+                paint.setColor(color);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dpf2(1f));
+                canvas.drawCircle(cx, cy, size - dpf2(0.5f), paint);
+            } else {
+                canvas.drawCircle(cx, cy, size, paint);
+            }
             if (on > 0) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dpf2(2f));
@@ -87,7 +105,7 @@ public class LuxColors extends View {
     public boolean performAccessibilityAction(int action, Bundle arguments) {
         if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) {
             int place = 0;
-            while (LuxLook.MARK_ORDER[place] != LuxChoice.DELETED_COLOR.value) place++;
+            while (order[place] != choice.value) place++;
             choose((place + 1) % rings.length);
             return true;
         }
@@ -95,8 +113,8 @@ public class LuxColors extends View {
     }
 
     private void choose(int place) {
-        if (place < 0 || place >= rings.length || LuxChoice.DELETED_COLOR.value == LuxLook.MARK_ORDER[place]) return;
-        picked.accept(LuxLook.MARK_ORDER[place]);
+        if (place < 0 || place >= rings.length || choice.value == order[place]) return;
+        picked.accept(order[place]);
         describe();
         invalidate();
     }

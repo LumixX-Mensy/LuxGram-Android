@@ -93,6 +93,7 @@ public class LuxPageActivity extends LuxFragment {
     private static final int ROW_BOTTOM_TABS = 64;
     private static final int ROW_BOTTOM_TABS_RESET = 65;
     private static final int ROW_BADGE = 66;
+    private static final int ROW_GLASS_TINT = 67;
     private static final int OPTIONS = 1000;
 
     private static final int REQUEST_EXPORT = 7301;
@@ -107,7 +108,7 @@ public class LuxPageActivity extends LuxFragment {
     private LuxPreview preview, messages;
     private LuxTick metadata;
     private LuxTiles silent, mark, doubleTap, seek, voices;
-    private LuxColors colors;
+    private LuxColors colors, drops;
     private LuxStyles styles;
     private LuxMenuEditor menu;
     private LuxTabsEditor tabs;
@@ -151,7 +152,7 @@ public class LuxPageActivity extends LuxFragment {
                         "Стоит рядом со временем у сообщения, которое удалили."), 5)
                         .fill(new int[]{0, LuxLook.markIcon(1), LuxLook.markIcon(2), R.drawable.msg_block2, LuxLook.markIcon(4)},
                                 new String[]{t("abc", "абв"), null, null, null, null}, LuxChoice.DELETED_MARK.names(), new int[]{1, 2, 4, 0, 3}, pick(LuxChoice.DELETED_MARK)));
-                colors = own(new LuxColors(context, resources, pick(LuxChoice.DELETED_COLOR)));
+                colors = own(new LuxColors(context, resources, LuxChoice.DELETED_COLOR, LuxLook.MARK_COLORS, LuxLook.MARK_ORDER, pick(LuxChoice.DELETED_COLOR)));
                 break;
             case FILTERS:
                 preview = own(new LuxPreview.Filters(context, resources));
@@ -162,6 +163,7 @@ public class LuxPageActivity extends LuxFragment {
             case LOOK:
                 preview = own(new LuxPreview.ChatList(context, resources));
                 messages = own(new LuxMessages(context, resources, this::lookMessages));
+                drops = own(new LuxColors(context, resources, LuxChoice.GLASS_TINT, LuxLiquid.HUES, new int[]{0, 1, 7, 2, 4, 5, 3, 6}, this::pickGlass));
                 break;
             case STYLE:
                 preview = messages = own(new LuxMessages(context, resources, this::lookMessages));
@@ -430,6 +432,8 @@ public class LuxPageActivity extends LuxFragment {
                         AndroidUtilities.cancelRunOnUIThread(repaintGlass);
                         AndroidUtilities.runOnUIThread(repaintGlass, 300);
                     }));
+            items.add(LuxRow.value(ROW_GLASS_TINT, 0, LuxChoice.GLASS_TINT.title(), null, LuxChoice.GLASS_TINT.name(LuxChoice.GLASS_TINT.value)));
+            items.add(card(drops));
         }
         options(items, ExtraOption.SLEIGH);
         options(items, ExtraOption.COOL_DOWN);
@@ -759,6 +763,13 @@ public class LuxPageActivity extends LuxFragment {
             getParentLayout().rebuildAllFragmentViews(false, false);
         }
     };
+
+    private void pickGlass(int tint) {
+        LuxChoice.GLASS_TINT.set(tint);
+        Theme.refreshThemeColors(); // the lights behind the screens take the shade too
+        repaintGlass.run();
+        changed();
+    }
 
     private void refreshLists() {
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_AVATAR);

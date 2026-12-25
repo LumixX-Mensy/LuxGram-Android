@@ -249,7 +249,8 @@ public final class LuxStyle {
         }
         final int page = colors.get(Theme.key_windowBackgroundGray, defaults[Theme.key_windowBackgroundGray]) | 0xFF000000;
         final int plain = colors.get(Theme.key_windowBackgroundWhite, defaults[Theme.key_windowBackgroundWhite]) | 0xFF000000;
-        final int accent = colors.get(Theme.key_featuredStickers_addButton, defaults[Theme.key_featuredStickers_addButton]) | 0xFF000000;
+        final int hue = LuxLiquid.hue();
+        final int accent = hue != 0 ? hue : colors.get(Theme.key_featuredStickers_addButton, defaults[Theme.key_featuredStickers_addButton]) | 0xFF000000;
         if (luma(plain) > 128) {
             return null;
         }
