@@ -53,6 +53,11 @@ public final class AyuStrings {
         "Сообщения, подходящие под фильтр, скрываются в каналах. Ваши собственные сообщения не скрываются."};
     public static final String[] ICON_VIOLET = {"Violet", "Фиолетовый"};
     public static final String[] ICON_PLANE = {"Paper plane", "Самолётик"};
+    public static final String[] ICON_SPY = {"Spy", "Шпион"};
+    public static final String[] ICON_BANDIT = {"Bandit", "Бандит"};
+    public static final String[] ICON_SIGN = {"Sign", "Знак"};
+    public static final String[] ICON_NIGHT = {"Night", "Ночь"};
+    public static final String[] ICON_BACKGROUND = {"Background", "Фон"};
     public static final String[] ICON_BLUE = {"Blue", "Синий"};
     public static final String[] ICON_GREEN = {"Green", "Зелёный"};
     public static final String[] ICON_PINK = {"Pink", "Розовый"};

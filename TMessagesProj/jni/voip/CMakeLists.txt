@@ -7,7 +7,12 @@ include(${CMAKE_CURRENT_LIST_DIR}/webrtc_sources.cmake)
 
 # WebRTC includes its dependencies at their Chromium checkout paths (third_party/opus/src/include/opus.h, ...):
 # map those paths onto the app's own copies instead of patching the sources
-set(WEBRTC_SHIMS ${CMAKE_BINARY_DIR}/webrtc_shims/third_party)
+set(WEBRTC_SHIMS_ROOT ${CMAKE_BINARY_DIR}/webrtc_shims)
+if (CMAKE_HOST_WIN32)
+    #Gradle empties the binary folder when its settings change, and on Windows it goes through the junctions and deletes the sources behind them
+    get_filename_component(WEBRTC_SHIMS_ROOT ${CMAKE_HOME_DIRECTORY}/../.webrtc_shims ABSOLUTE)
+endif()
+set(WEBRTC_SHIMS ${WEBRTC_SHIMS_ROOT}/third_party)
 file(MAKE_DIRECTORY ${WEBRTC_SHIMS}/opus ${WEBRTC_SHIMS}/libvpx/source ${WEBRTC_SHIMS}/openh264 ${WEBRTC_SHIMS}/libyuv ${WEBRTC_SHIMS}/dav1d ${WEBRTC_SHIMS}/sframe)
 foreach(shim
         "opus/src|third_party/xiph/opus"
@@ -202,7 +207,7 @@ target_include_directories(tgcalls PUBLIC
         voip/third_party/jni_zero
         voip/webrtc_jni_generated
         voip/webrtc_generated
-        ${CMAKE_BINARY_DIR}/webrtc_shims)
+        ${WEBRTC_SHIMS_ROOT})
 
 if (${ANDROID_ABI} STREQUAL "armeabi-v7a")
     target_sources(tgcalls PRIVATE

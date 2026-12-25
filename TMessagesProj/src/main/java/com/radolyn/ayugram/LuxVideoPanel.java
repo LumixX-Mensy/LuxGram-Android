@@ -366,7 +366,7 @@ public final class LuxVideoPanel extends FrameLayout {
         float cell;
 
         void start() {
-            if (!running && getAlpha() > 0 && isAttachedToWindow()) {
+            if (!running && getAlpha() > 0 && isAttachedToWindow() && getWindowVisibility() == VISIBLE) {
                 running = true;
                 post(this);
             }
@@ -381,7 +381,7 @@ public final class LuxVideoPanel extends FrameLayout {
 
         @Override
         public void run() {
-            if (getAlpha() <= 0 || !isShown()) {
+            if (getAlpha() <= 0 || !isShown() || getWindowVisibility() != VISIBLE) { // isShown knows nothing of an app that has left the screen
                 running = false;
                 return;
             }

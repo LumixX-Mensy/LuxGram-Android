@@ -47,7 +47,6 @@ import org.telegram.ui.LauncherIconController;
 import org.telegram.ui.PremiumPreviewFragment;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public class AppIconsSelectorCell extends RecyclerListView implements NotificationCenter.NotificationCenterDelegate {
@@ -56,6 +55,43 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
     private List<LauncherIconController.LauncherIcon> availableIcons = new ArrayList<>();
     private LinearLayoutManager linearLayoutManager;
     private int currentAccount;
+    /** Which background every fox shows in the list. */
+    private final LauncherIconController.LauncherIcon[] foxes = {
+            null,
+            LauncherIconController.LauncherIcon.SPY_VIOLET,
+            LauncherIconController.LauncherIcon.BANDIT_NIGHT,
+            LauncherIconController.LauncherIcon.SIGN_VIOLET
+    };
+    private Runnable onIconChanged;
+
+    public void setOnIconChanged(Runnable onIconChanged) {
+        this.onIconChanged = onIconChanged;
+    }
+
+    public LauncherIconController.LauncherIcon getEnabledIcon() {
+        for (LauncherIconController.LauncherIcon icon : availableIcons) {
+            if (LauncherIconController.isEnabled(icon)) {
+                return icon;
+            }
+        }
+        return LauncherIconController.LauncherIcon.DEFAULT;
+    }
+
+    /** The same fox with another background. */
+    public void setFox(LauncherIconController.LauncherIcon icon) {
+        int position = availableIcons.indexOf(foxes[icon.fox]);
+        if (position < 0 || LauncherIconController.isEnabled(icon)) {
+            return;
+        }
+        foxes[icon.fox] = icon;
+        availableIcons.set(position, icon);
+        LauncherIconController.setIcon(icon);
+        getAdapter().notifyItemChanged(position);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_APP_ICON, icon);
+        if (onIconChanged != null) {
+            onIconChanged.run();
+        }
+    }
 
     public AppIconsSelectorCell(Context context, BaseFragment fragment, int currentAccount) {
         super(context);
@@ -136,6 +172,9 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
 
             LauncherIconController.setIcon(icon);
             holderView.setSelected(true, true);
+            if (onIconChanged != null) {
+                onIconChanged.run();
+            }
 
             for (int i = 0; i < getChildCount(); i++) {
                 IconHolderView otherView = (IconHolderView) getChildAt(i);
@@ -152,7 +191,16 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
     @SuppressLint("NotifyDataSetChanged")
     private void updateIconsVisibility() {
         availableIcons.clear();
-        availableIcons.addAll(Arrays.asList(LauncherIconController.LauncherIcon.values()));
+        for (LauncherIconController.LauncherIcon icon : LauncherIconController.LauncherIcon.values()) {
+            if (icon.fox != 0 && LauncherIconController.isEnabled(icon)) {
+                foxes[icon.fox] = icon;
+            }
+        }
+        for (LauncherIconController.LauncherIcon icon : LauncherIconController.LauncherIcon.values()) {
+            if (icon.fox == 0 || foxes[icon.fox] == icon) {
+                availableIcons.add(icon);
+            }
+        }
         if (MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
             for (int i = 0; i < availableIcons.size(); i++) {
                 if (availableIcons.get(i).premium) {
