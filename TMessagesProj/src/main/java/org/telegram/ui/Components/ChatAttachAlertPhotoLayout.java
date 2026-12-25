@@ -2066,6 +2066,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 object.discardLivePhoto = !areLivePhotosEnabled();
             }
             object.highQuality = object.isHighQuality();
+            object.original = object.isOriginalChosen(); // LuxGram: a choice for another photo does not change this one
 
             boolean changed = checkSelectedCount(true);
             selectedPhotos.put(key, object);
@@ -3902,6 +3903,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
             highQualityEnabled = !highQualityEnabled;
             boolean finalHighQualityEnabled = highQualityEnabled;
+            com.radolyn.ayugram.AyuConfig.rememberPhotoQuality(highQualityEnabled && com.radolyn.ayugram.AyuConfig.sendOriginalQuality, highQualityEnabled);
             AndroidUtilities.runOnUIThread(()-> {
                 qualityItem.setText(LocaleController.getString(finalHighQualityEnabled ? R.string.SendInStandardQuality : R.string.SendInHighQuality));
                 if (finalHighQualityEnabled) {
@@ -3916,7 +3918,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (entry.getValue() instanceof MediaController.PhotoEntry) {
                     MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) entry.getValue();
                     photoEntry.highQuality = highQualityEnabled;
-                    photoEntry.original = highQualityEnabled ? null : Boolean.FALSE;
+                    photoEntry.original = highQualityEnabled && com.radolyn.ayugram.AyuConfig.sendOriginalQuality;
                     photoEntry.isChatPreviewSpoilerRevealed = false;
                     photoEntry.isAttachSpoilerRevealed = false;
                     selectedIds.add(photoEntry.imageId);

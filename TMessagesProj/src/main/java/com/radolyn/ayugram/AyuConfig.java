@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.SharedConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,9 @@ public final class AyuConfig {
     // sending
     /** "OS": photos and videos leave the phone as the original file unless SD or HD is chosen. */
     public static volatile boolean sendOriginalQuality = preferences.getBoolean("sendOriginalQuality", true);
+
+    /** The last choice made for a photo: 1 is "OS", 0 is SD or HD, -1 means that nothing was chosen since the setting above was changed. */
+    private static volatile int photoOriginal = preferences.getInt("photoOriginal", -1);
 
     /** The date, the place and the name of the phone stay here, see {@link SafeMedia}. */
     public static volatile boolean removeMetadata = preferences.getBoolean("removeMetadata", true);
@@ -87,7 +91,27 @@ public final class AyuConfig {
     public static void setMarkReadAfterSend(boolean value) { markReadAfterSend = save("markReadAfterSend", value); }
     public static void setSaveDeletedMessages(boolean value) { saveDeletedMessages = save("saveDeletedMessages", value); }
     public static void setSaveMessagesHistory(boolean value) { saveMessagesHistory = save("saveMessagesHistory", value); }
-    public static void setSendOriginalQuality(boolean value) { sendOriginalQuality = save("sendOriginalQuality", value); }
+    public static void setSendOriginalQuality(boolean value) {
+        sendOriginalQuality = save("sendOriginalQuality", value);
+        photoOriginal = -1;
+        preferences.edit().remove("photoOriginal").apply();
+    }
+
+    /** Whether the next photo goes as the original file. */
+    public static boolean isPhotoOriginal() {
+        return photoOriginal < 0 ? sendOriginalQuality : photoOriginal == 1;
+    }
+
+    /** SD, HD or "OS" chosen for a photo: the next photos start with it. */
+    public static void rememberPhotoQuality(boolean original, boolean high) {
+        photoOriginal = original ? 1 : 0;
+        preferences.edit().putInt("photoOriginal", photoOriginal).apply();
+        if (!original) {
+            SharedConfig.photoHighQualityDefault = high;
+            ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
+                    .edit().putBoolean("photoHighQualityDefault", high).apply();
+        }
+    }
     public static void setRemoveMetadata(boolean value) {
         removeMetadata = save("removeMetadata", value);
         SafeMedia.forgetSent(); // a file that has gone the other way is not used again

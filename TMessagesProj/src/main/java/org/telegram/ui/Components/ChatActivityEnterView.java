@@ -3288,7 +3288,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return 2;
             }
             if (lockAnimatedTranslation == -1) {
-                startTranslation = value;
+                startTranslation = dictDownY; // LuxGram: from the press, what was passed before the recording started counts too
             }
             lockAnimatedTranslation = value;
             invalidate();
@@ -3599,7 +3599,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                             canvas.drawCircle(cx + slideDelta, cy, radius * (1f - progressToSeekbarStep3), paint);
                         }
                     } else {
-                        canvas.drawCircle(cx + slideDelta, cy, radius, paint);
+                        luxBody(canvas, cx + slideDelta, cy, radius);
                     }
                     if (!dropMode) { // [DICTATION] the drop draws its own icon on the moving circle
                         final int iconSave = canvas.save();
@@ -3636,7 +3636,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             if (scale != 1f) {
-                canvas.drawCircle(cx + slideDelta, cy, radius, paint);
+                luxBody(canvas, cx + slideDelta, cy, radius);
                 float a = (canceledByGesture ? (1f - slideToCancelProgress) : 1);
                 final int iconSave = canvas.save();
                 canvas.translate(slideDelta, 0);
@@ -3645,6 +3645,16 @@ public class ChatActivityEnterView extends FrameLayout implements
                 canvas.restoreToCount(iconSave);
             }
             drawingCircleRadius = radius;
+        }
+
+        // LuxGram: a button of glass
+        private final com.radolyn.ayugram.LuxRecord luxLook = new com.radolyn.ayugram.LuxRecord();
+
+        private void luxBody(Canvas canvas, float x, float y, float radius) {
+            luxLook.draw(canvas, x, y, radius, circleRadius * 0.96f, paint, amplitude);
+            if (recordingAudioVideo && transformToSeekbar == 0 && exitTransition == 0 && LiteMode.isEnabled(LiteMode.FLAGS_CHAT)) {
+                postInvalidateOnAnimation();
+            }
         }
 
         private float liveHoldK; // [VOICE-LIVE-AI]
@@ -4546,6 +4556,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                     AndroidUtilities.cancelRunOnUIThread(dictSendLongPress);
                 }
                 createRecordCircle();
+                if (luxSwipe(motionEvent)) {
+                    return true;
+                }
                 if (motionEvent.getAction() == MotionEvent.ACTION_DOWN) {
                     if (recordCircle.isSendButtonVisible()) {
                         if (dictHoldMode && !isInVideoMode()) { // [DICT-VOICE] the locked circle sends the text, not the voice
@@ -4621,6 +4634,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     // [DICTATION] origin of the 45° aim vector; a new recording closes a finished dictation's island
                     dictDownX = motionEvent.getX();
                     dictDownY = motionEvent.getY();
+                    getParent().requestDisallowInterceptTouchEvent(true); // LuxGram: nobody takes a quick swipe away
                     dictExit = false;
                     dictGestureCommitted = false;
                     if (controlsView != null) {
@@ -6269,6 +6283,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         final float[] mix = {-0.24f, -0.17f, -0.11f, -0.06f, -0.02f, 0.03f, 0.08f, 0.13f};
         final int[] pal = new int[8];
         for (int i = 0; i < 8; i++) pal[i] = mix[i] < 0 ? ColorUtils.blendARGB(base, 0xFF000000, -mix[i]) : ColorUtils.blendARGB(base, 0xFFFFFFFF, mix[i]);
+        final boolean luxDark = Theme.isCurrentThemeDark();
+        com.radolyn.ayugram.LuxRecord.burn(pal, 0, luxDark);
         final int[] sorted = new int[cand];
         int n0 = 0;
         for (int yy = 0; yy < h; yy += step) for (int xx = 0; xx < w; xx += step) {
@@ -6383,6 +6399,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         vtActive = true;
         recordCircle.vtDustMode = true; // from this frame the circle view draws only the crumbling snapshot + the dust
         recordCircle.invalidate();
+        final float luxR = Math.max(recordCircle.drawingCircleRadius, dp(19));
+        luxBurst(recordCircle, ccx - luxR, ccy - luxR, ccx + luxR, ccy + luxR);
         recordDot.startTrashMorph();
         emojiButtonAlpha = 0f;
         emojiButtonScale = 0.55f;
@@ -6398,6 +6416,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         seq.addUpdateListener(an -> {
             final float ms = vtThrowVx != 0f ? Math.max((float) an.getAnimatedValue(), vtClockS() * 1000f) : (float) an.getAnimatedValue(); // [VOICE-THROW] real time
             vtSeqMs = ms;
+            com.radolyn.ayugram.LuxRecord.burn(pal, ms, luxDark);
             // lid: opens before the first grains arrive, closes over the last ~25 % of them
             final float open = CubicBezierInterpolator.EASE_OUT.getInterpolation(Utilities.clamp((ms - 60f) / 170f, 1f, 0f));
             final float close = Utilities.clamp((ms - vtCloseAt) / Math.max(60f, vtSwapAt - vtCloseAt), 1f, 0f);
@@ -6536,6 +6555,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         // [FIELD-LEAVE-NOW] user 11-25: the recognised-text field stood still ~150 ms after the bin tap, then vanished in ~70 ms
         // (late and abrupt): it starts leaving with the tap, on its own slower fold
         if (voiceLive != null && voiceLive.getFieldOverlay() != null) voiceLive.getFieldOverlay().hide();
+        luxBurst(audioTimelineView, 0, 0, audioTimelineView.getWidth(), audioTimelineView.getHeight());
         audioTimelineView.startVacuum(tx, ty, new RecordedAudioPlayerView.VacuumCallback() {
             @Override
             public void onProgress(float arrived) {
@@ -7366,6 +7386,55 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     protected void onLineCountChanged(int oldLineCount, int newLineCount) {
 
+    }
+
+    /**
+     * LuxGram: a quick swipe up locks the recording even when it has not started yet. Telegram waits 150 ms after the press
+     * and did not look at the finger until then, so such a swipe was taken for a tap or started from the middle.
+     */
+    private boolean luxSwipe(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_UP || recordCircle == null || sendButtonVisible || recordingAudioVideo && canceledByGesture
+                || !recordAudioVideoRunnableStarted && !recordingAudioVideo || dictHover) {
+            return false;
+        }
+        final float left = dictDownX - event.getX(), up = dictDownY - event.getY();
+        final long time = event.getEventTime() - event.getDownTime();
+        if (!com.radolyn.ayugram.LuxRecord.reachedLock(left, up, time)
+                && (action != MotionEvent.ACTION_UP || !com.radolyn.ayugram.LuxRecord.flicked(left, up, time))) {
+            return false;
+        }
+        if (recordAudioVideoRunnableStarted) {
+            AndroidUtilities.cancelRunOnUIThread(recordAudioVideoRunnable);
+            recordAudioVideoRunnable.run();
+            if (!recordingAudioVideo) { // there is no permission yet
+                recordAudioVideoRunnableStarted = false;
+                return true;
+            }
+        }
+        dictAiming = dictHover = false;
+        dictAim = 0;
+        startTranslation = dictDownY;
+        lockAnimatedTranslation = dictDownY - dp(57);
+        sendButtonVisible = true;
+        if (controlsView != null) {
+            controlsView.showPauseHint();
+            controlsView.invalidate();
+        }
+        recordCircle.invalidate();
+        startLockTransition();
+        return true;
+    }
+
+    /** LuxGram: the deleted recording flashes and becomes snowflakes. */
+    private void luxBurst(View view, float left, float top, float right, float bottom) {
+        if (sizeNotifierLayout == null) return;
+        final int[] a = new int[2], b = new int[2];
+        view.getLocationInWindow(a);
+        sizeNotifierLayout.getLocationInWindow(b);
+        final RectF place = new RectF(left, top, right, bottom);
+        place.offset(a[0] - b[0], a[1] - b[1]);
+        com.radolyn.ayugram.LuxRecord.burst(sizeNotifierLayout, place, Theme.isCurrentThemeDark());
     }
 
     private void startLockTransition() {

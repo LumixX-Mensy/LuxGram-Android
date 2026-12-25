@@ -71,11 +71,36 @@ public final class LuxUpdate {
             sha256 = json.getString("sha256").toLowerCase(Locale.US);
             size = json.getLong("size");
             final String english = json.optString("news_en"), russian = json.optString("news");
-            news = LuxFragment.t(TextUtils.isEmpty(english) ? russian : english, russian).trim();
+            final String missed = missed(json);
+            news = missed != null ? missed : LuxFragment.t(TextUtils.isEmpty(english) ? russian : english, russian).trim();
             // only a file of the same folder: the list cannot send anybody to another site
             if (build <= 0 || size <= 0 || !file.matches("[A-Za-z0-9._-]{1,80}\\.apk") || !sha256.matches("[0-9a-f]{64}")) {
                 throw new IOException("a wrong list of versions");
             }
+        }
+
+        /** What is new in this version and in all others that came after the installed one. */
+        private static String missed(JSONObject json) {
+            final org.json.JSONArray history = json.optJSONArray("history");
+            if (history == null) {
+                return null;
+            }
+            final String latest = json.optString("latest").trim();
+            final StringBuilder older = new StringBuilder();
+            for (int i = 0; i < history.length(); i++) {
+                final JSONObject one = history.optJSONObject(i);
+                if (one != null && one.optInt("build") > BuildConfig.LUXGRAM_BUILD) {
+                    older.append("\n\n").append(heading(one.optInt("build"))).append(one.optString("news").trim());
+                }
+            }
+            if (older.length() == 0) {
+                return latest;
+            }
+            return ((latest.isEmpty() ? "" : heading(json.optInt("build")) + latest) + older).trim();
+        }
+
+        private static String heading(int build) {
+            return LuxFragment.t("Build ", "Сборка ") + build + ":\n";
         }
 
         public String title() {

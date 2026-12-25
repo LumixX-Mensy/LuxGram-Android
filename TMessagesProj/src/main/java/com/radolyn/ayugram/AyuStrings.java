@@ -76,8 +76,8 @@ public final class AyuStrings {
     public static final String[] SEND_HEADER = {"Photos and videos", "Фото и видео"};
     public static final String[] SEND_ORIGINAL = {"Always send in OS quality", "Всегда отправлять в качестве OS"};
     public static final String[] SEND_ORIGINAL_INFO = {
-        "The original goes without any compression. A photo then arrives as a file, because Telegram always recompresses pictures sent the usual way. For a single photo HD or SD can be chosen with the button in the viewer.",
-        "Уходит исходный файл без сжатия. Фото при этом приходит файлом: обычные фотографии сервер Telegram всегда пережимает. Для отдельного фото можно выбрать HD или SD кнопкой при просмотре."};
+        "The original goes without any compression. A photo then arrives as a file, because Telegram always recompresses pictures sent the usual way. HD or SD can be chosen for a photo with the button in the viewer: the next photos then go the same way.",
+        "Уходит исходный файл без сжатия. Фото при этом приходит файлом: обычные фотографии сервер Telegram всегда пережимает. Для фото можно выбрать HD или SD кнопкой при просмотре: следующие фото пойдут так же."};
     public static final String[] CLEAN_FAILED = {
         "The date and the place could not be removed from this file, so it was not sent.",
         "Не получилось убрать из файла дату и место съёмки, поэтому он не отправлен."};

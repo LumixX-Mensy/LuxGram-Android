@@ -523,10 +523,17 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         @Nullable
         public Boolean original;
         public boolean isOriginalQuality() {
-            return original != null ? original : com.radolyn.ayugram.AyuConfig.sendOriginalQuality;
+            return isOriginalChosen();
+        }
+        /** LuxGram: "OS" as it was chosen, even where it cannot be used. */
+        public final boolean isOriginalChosen() {
+            return original != null ? original : isOriginalByDefault();
+        }
+        protected boolean isOriginalByDefault() {
+            return com.radolyn.ayugram.AyuConfig.isPhotoOriginal();
         }
         public boolean isHighQuality() {
-            if (original != null ? original : com.radolyn.ayugram.AyuConfig.sendOriginalQuality)
+            if (isOriginalChosen())
                 return true; // where the original cannot go, HD is the next best
             if (highQuality == null)
                 return SharedConfig.photoHighQualityDefault;
@@ -948,6 +955,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         public boolean isOriginalQuality() {
             return super.isOriginalQuality()
                     && (isVideo && !isLivePhoto() || ttl == 0 && !hasSpoiler && starsAmount == 0);
+        }
+
+        /** LuxGram: the last choice is only for photos, a video goes by the setting. */
+        @Override
+        protected boolean isOriginalByDefault() {
+            return isVideo && !isLivePhoto() ? com.radolyn.ayugram.AyuConfig.sendOriginalQuality : super.isOriginalByDefault();
         }
 
         public void rebuildPhoto(boolean highQuality) {

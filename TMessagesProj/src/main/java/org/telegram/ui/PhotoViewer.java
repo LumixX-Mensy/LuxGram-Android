@@ -7783,13 +7783,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                         compressItem.setPhotoState(photoEntry.isHighQuality(), isOriginalQuality());
                         showPhotoQualityHint(photoEntry.isHighQuality(), isOriginalQuality());
-                        if (isOriginalQuality()) {
-                            return;
-                        }
-
-                        SharedConfig.photoHighQualityDefault = photoEntry.isHighQuality();
-                        final SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-                        prefs.edit().putBoolean("photoHighQualityDefault", SharedConfig.photoHighQualityDefault).apply();
+                        com.radolyn.ayugram.AyuConfig.rememberPhotoQuality(isOriginalQuality(), photoEntry.isHighQuality());
                         return;
                     }
                 }

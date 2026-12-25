@@ -697,10 +697,11 @@ public class MessagePreviewView extends FrameLayout {
                     }
                 }
             });
-            chatListView.setOnItemClickListener(new RecyclerListView.OnItemClickListener() {
+            listen = new com.radolyn.ayugram.LuxListen(currentAccount, chatListView);
+            chatListView.setOnItemClickListener(new RecyclerListView.OnItemClickListenerExtended() {
                 @Override
-                public void onItemClick(View view, int position) {
-                    if (currentTab != TAB_FORWARD || messages.previewMessages.size() <= 1) {
+                public void onItemClick(View view, int position, float x, float y) {
+                    if (currentTab != TAB_FORWARD || messages.previewMessages.size() <= 1 || com.radolyn.ayugram.LuxListen.over(view, x)) {
                         return;
                     }
                     int id = messages.previewMessages.get(position).getId();
@@ -1434,6 +1435,7 @@ public class MessagePreviewView extends FrameLayout {
             firstLayout = false;
         }
 
+        private com.radolyn.ayugram.LuxListen listen;
         private boolean firstAttach = true;
         @Override
         protected void onDetachedFromWindow() {
@@ -1678,7 +1680,15 @@ public class MessagePreviewView extends FrameLayout {
                     cell.setMessageObject(messages.previewMessages.get(position), messages.groupedMessagesMap.get(messages.previewMessages.get(position).getGroupId()), true, true, false);
                     if (currentTab == TAB_FORWARD) {
                         cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
+                            @Override
+                            public boolean canPerformActions() {
+                                return com.radolyn.ayugram.LuxListen.possible(cell);
+                            }
 
+                            @Override
+                            public boolean needPlayMessage(ChatMessageCell cell, MessageObject message, boolean muted) {
+                                return listen.play(cell, message, muted);
+                            }
                         });
                     }
                     if (messages.previewMessages.size() > 1) {

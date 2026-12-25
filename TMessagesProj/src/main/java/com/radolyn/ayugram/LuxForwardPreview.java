@@ -60,6 +60,7 @@ public final class LuxForwardPreview extends FrameLayout {
     private final Theme.ResourcesProvider resources;
     private final SizeNotifierFrameLayout chat;
     private final RecyclerListView list;
+    private final LuxListen listen;
     private final Cells adapter = new Cells();
     private final ArrayList<MessageObject.GroupedMessages> drawn = new ArrayList<>();
     private final int width, height;
@@ -129,6 +130,7 @@ public final class LuxForwardPreview extends FrameLayout {
         chat.setScaleX(scale);
         chat.setScaleY(scale);
         list = new Chat(context);
+        listen = new LuxListen(account, list);
         chat.addView(list, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         addView(chat);
 
@@ -389,7 +391,17 @@ public final class LuxForwardPreview extends FrameLayout {
             };
             cell.setClipChildren(false);
             cell.setClipToPadding(false);
-            cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {});
+            cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
+                @Override
+                public boolean canPerformActions() {
+                    return LuxListen.possible(cell);
+                }
+
+                @Override
+                public boolean needPlayMessage(ChatMessageCell cell, MessageObject message, boolean muted) {
+                    return listen.play(cell, message, muted);
+                }
+            });
             return new RecyclerListView.Holder(cell);
         }
 
