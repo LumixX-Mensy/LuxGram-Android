@@ -38,6 +38,7 @@ public class LauncherIconController {
     public enum LauncherIcon {
         // The names of the components stay the ones of Telegram: a phone remembers which of them is switched on.
         DEFAULT("DefaultIcon", R.drawable.ayu_ic_background, R.drawable.ayu_ic_foreground, AyuStrings.ICON_VIOLET),
+        PLANE("PlaneIcon", R.drawable.ayu_ic_background, R.drawable.lux_icon_plane_foreground, AyuStrings.ICON_PLANE),
         BLUE("VintageIcon", R.drawable.lux_icon_blue_background, R.drawable.lux_icon_blue_foreground, AyuStrings.ICON_BLUE),
         GREEN("AquaIcon", R.drawable.lux_icon_green_background, R.drawable.lux_icon_green_foreground, AyuStrings.ICON_GREEN),
         PINK("PremiumIcon", R.drawable.lux_icon_pink_background, R.drawable.lux_icon_pink_foreground, AyuStrings.ICON_PINK),

@@ -52,6 +52,7 @@ public final class AyuStrings {
         "Messages that match a filter are hidden in channels. Your own messages are never hidden.",
         "Сообщения, подходящие под фильтр, скрываются в каналах. Ваши собственные сообщения не скрываются."};
     public static final String[] ICON_VIOLET = {"Violet", "Фиолетовый"};
+    public static final String[] ICON_PLANE = {"Paper plane", "Самолётик"};
     public static final String[] ICON_BLUE = {"Blue", "Синий"};
     public static final String[] ICON_GREEN = {"Green", "Зелёный"};
     public static final String[] ICON_PINK = {"Pink", "Розовый"};

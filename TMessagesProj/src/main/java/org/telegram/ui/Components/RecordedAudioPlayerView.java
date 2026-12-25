@@ -162,6 +162,7 @@ public class RecordedAudioPlayerView extends View {
 
     private final RectF badgeClickRect = new RectF();
     private final RectF leftHandleClickRect = new RectF();
+    private final com.radolyn.ayugram.LuxSend lux = new com.radolyn.ayugram.LuxSend();
     private final RectF rightHandleClickRect = new RectF();
 
     private int lastWaveformWidth;
@@ -256,19 +257,16 @@ public class RecordedAudioPlayerView extends View {
 
         canvas.save();
         clipPath.rewind();
-        clipPath.addRoundRect(rect, dp(8), dp(8), Path.Direction.CW);
+        clipPath.addRoundRect(rect, rect.height() / 2f, rect.height() / 2f, Path.Direction.CW);
         canvas.clipPath(clipPath);
-
-        canvas.drawRect(rect.left, rect.top, left - dp(1.33f), rect.bottom, darkerBackgroundPaint);
-        canvas.drawRect(right + dp(1.33f), rect.top, rect.right, rect.bottom, darkerBackgroundPaint);
+        lux.strip(canvas, rect, left, right, backgroundPaint.getColor(), Theme.getColor(Theme.key_chat_messagePanelBackground, resourcesProvider), transitionProgress);
 
         canvas.save();
+        canvas.clipOutRect(left, rect.top, right, rect.bottom);
         canvas.translate(rect.left + dp(14), rect.centerY());
         waveformPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_chat_recordedVoiceProgress, resourcesProvider), 0.3f));
         canvas.drawPath(waveformPath, waveformPaint);
         canvas.restore();
-
-        canvas.drawRect(left, rect.top, right, rect.bottom, backgroundPaint);
 
         final float progress = progressPressed ? holdProgress : clamp(player != null ? (float) player.getCurrentPosition() / player.getDuration() : 1.0f, this.right, this.left);
         final float progressX = clamp(lerp(rect.left + dp(13), rect.right - dp(14), progress), right, left);
@@ -318,10 +316,7 @@ public class RecordedAudioPlayerView extends View {
                 (left + right + badgeWidth) / 2f,
                 rect.centerY() + badgeHeight / 2f
             );
-            final int wasAlpha = darkerBackgroundPaint.getAlpha();
-            darkerBackgroundPaint.setAlpha((int) (wasAlpha * badgeAlpha));
-            canvas.drawRoundRect(badgeRect, badgeRect.height() / 2f, badgeRect.height() / 2f, darkerBackgroundPaint);
-            darkerBackgroundPaint.setAlpha(wasAlpha);
+            lux.badge(canvas, badgeRect, badgeAlpha);
 
             badgeClickRect.set(badgeRect);
             badgeClickRect.inset(-dp(6), -dp(6));

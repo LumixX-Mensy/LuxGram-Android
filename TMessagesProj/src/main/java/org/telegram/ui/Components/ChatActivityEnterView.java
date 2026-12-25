@@ -6219,6 +6219,8 @@ public class ChatActivityEnterView extends FrameLayout implements
     private boolean vtActive, vtSendAsBack;
     private final Paint vtBmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private static final float VT_FRONT_S = 0.2f, VT_FRONT_DELAY_S = 0.04f;
+    /** LuxGram: a deleted recording just goes away, without grains: they cost battery. */
+    private static final boolean LUX_GRAINS = false;
     private static final int VT_MIC_DELAY = 60, VT_MIC_MS = 200;
 
     private static float vtHash(int k) {
@@ -6241,7 +6243,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     /** builds the dust + the sequence animator; null when it can't run (then the stock cancel plays) */
     private Animator createRecordCancelDust() {
         vtSendAsBack = false;
-        if (recordDot == null || recordCircle == null || dictCancelling || !LiteMode.isEnabled(LiteMode.FLAGS_CHAT)
+        if (!LUX_GRAINS || recordDot == null || recordCircle == null || dictCancelling || !LiteMode.isEnabled(LiteMode.FLAGS_CHAT)
             || !recordCircle.isShown() || recordCircle.skipDraw || recordCircle.getWidth() <= 0) {
             return null;
         }
@@ -6283,8 +6285,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         final float[] mix = {-0.24f, -0.17f, -0.11f, -0.06f, -0.02f, 0.03f, 0.08f, 0.13f};
         final int[] pal = new int[8];
         for (int i = 0; i < 8; i++) pal[i] = mix[i] < 0 ? ColorUtils.blendARGB(base, 0xFF000000, -mix[i]) : ColorUtils.blendARGB(base, 0xFFFFFFFF, mix[i]);
-        final boolean luxDark = Theme.isCurrentThemeDark();
-        com.radolyn.ayugram.LuxRecord.burn(pal, 0, luxDark);
         final int[] sorted = new int[cand];
         int n0 = 0;
         for (int yy = 0; yy < h; yy += step) for (int xx = 0; xx < w; xx += step) {
@@ -6399,8 +6399,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         vtActive = true;
         recordCircle.vtDustMode = true; // from this frame the circle view draws only the crumbling snapshot + the dust
         recordCircle.invalidate();
-        final float luxR = Math.max(recordCircle.drawingCircleRadius, dp(19));
-        luxBurst(recordCircle, ccx - luxR, ccy - luxR, ccx + luxR, ccy + luxR);
         recordDot.startTrashMorph();
         emojiButtonAlpha = 0f;
         emojiButtonScale = 0.55f;
@@ -6416,7 +6414,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         seq.addUpdateListener(an -> {
             final float ms = vtThrowVx != 0f ? Math.max((float) an.getAnimatedValue(), vtClockS() * 1000f) : (float) an.getAnimatedValue(); // [VOICE-THROW] real time
             vtSeqMs = ms;
-            com.radolyn.ayugram.LuxRecord.burn(pal, ms, luxDark);
             // lid: opens before the first grains arrive, closes over the last ~25 % of them
             final float open = CubicBezierInterpolator.EASE_OUT.getInterpolation(Utilities.clamp((ms - 60f) / 170f, 1f, 0f));
             final float close = Utilities.clamp((ms - vtCloseAt) / Math.max(60f, vtSwapAt - vtCloseAt), 1f, 0f);
@@ -6516,7 +6513,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     /** Trash tap in the new voice preview: pieces of the preview get sucked into the can, then the stock delete runs. */
     private boolean startNewVoiceDeleteVacuum() {
-        if (!newVoiceActive || voiceTextMode || audioTimelineView == null || audioToSend == null
+        if (!LUX_GRAINS || !newVoiceActive || voiceTextMode || audioTimelineView == null || audioToSend == null
             || audioTimelineView.getVisibility() != VISIBLE || audioTimelineView.getWidth() <= 0 || recordDeleteImageView == null) {
             return false;
         }
@@ -6555,7 +6552,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         // [FIELD-LEAVE-NOW] user 11-25: the recognised-text field stood still ~150 ms after the bin tap, then vanished in ~70 ms
         // (late and abrupt): it starts leaving with the tap, on its own slower fold
         if (voiceLive != null && voiceLive.getFieldOverlay() != null) voiceLive.getFieldOverlay().hide();
-        luxBurst(audioTimelineView, 0, 0, audioTimelineView.getWidth(), audioTimelineView.getHeight());
         audioTimelineView.startVacuum(tx, ty, new RecordedAudioPlayerView.VacuumCallback() {
             @Override
             public void onProgress(float arrived) {
@@ -7424,17 +7420,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         recordCircle.invalidate();
         startLockTransition();
         return true;
-    }
-
-    /** LuxGram: the deleted recording flashes and becomes snowflakes. */
-    private void luxBurst(View view, float left, float top, float right, float bottom) {
-        if (sizeNotifierLayout == null) return;
-        final int[] a = new int[2], b = new int[2];
-        view.getLocationInWindow(a);
-        sizeNotifierLayout.getLocationInWindow(b);
-        final RectF place = new RectF(left, top, right, bottom);
-        place.offset(a[0] - b[0], a[1] - b[1]);
-        com.radolyn.ayugram.LuxRecord.burst(sizeNotifierLayout, place, Theme.isCurrentThemeDark());
     }
 
     private void startLockTransition() {
@@ -20416,6 +20401,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             // user 11-25: no halo around the send button while Always-AI rewrites (aiFx.drawGlow)
             if (isNewDesignSendButton) {
                 canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
+                if (backgroundPaint.getShader() != null) lux.rim(canvas, backgroundRect, 1);
             }
             if (aiFxOn) aiFx.drawUnder(canvas, backgroundRect, backgroundPaint.getColor());
 
@@ -20514,6 +20500,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                 if (!isNewDesignSendButton) {
                     canvas.drawPath(path, backgroundPaint);
+                    if (backgroundPaint.getShader() != null) lux.rim(canvas, AndroidUtilities.rectTmp, 1);
                 }
                 canvas.clipPath(path);
                 if (loadingShown > 0) {
@@ -20713,7 +20700,14 @@ public class ChatActivityEnterView extends FrameLayout implements
             } else {
                 backgroundPaint.setColor(ColorUtils.setAlphaComponent(Color.WHITE, 75));
             }
+            if (resId == R.drawable.send_plane_24 && !isInactive() && (isNewDesignSendButton || shouldDrawBackground())) {
+                lux.fill(backgroundPaint, getMeasuredWidth(), getMeasuredHeight());
+            } else {
+                backgroundPaint.setShader(null);
+            }
         }
+
+        private final com.radolyn.ayugram.LuxSend lux = new com.radolyn.ayugram.LuxSend();
 
         public void setLoading(boolean shown, float progress) {
             if (loadingShown == shown && (!shown || Math.abs(loadingProgress - progress) < 0.01f) && infiniteLoading == Math.abs(progress - INFINITE_LOADING) < 0.01f)
