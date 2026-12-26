@@ -60,6 +60,9 @@ public class LuxPageActivity extends LuxFragment {
     /** The tabs at the bottom of the main screen. */
     public static final int TABS = 100;
 
+    /** How voice messages sound here. */
+    public static final int EQUALIZER = 101;
+
     private static final int ROW_GHOST_ALL = 11;
     private static final int ROW_GHOST_READ = 12;
     private static final int ROW_GHOST_ONLINE = 13;
@@ -95,6 +98,7 @@ public class LuxPageActivity extends LuxFragment {
     private static final int ROW_BADGE = 66;
     private static final int ROW_GLASS_TINT = 67;
     private static final int ROW_SEND_COLOR = 68;
+    private static final int ROW_EQUALIZER = 69;
     private static final int OPTIONS = 1000;
 
     private static final int REQUEST_EXPORT = 7301;
@@ -110,6 +114,8 @@ public class LuxPageActivity extends LuxFragment {
     private LuxTick metadata;
     private LuxTiles silent, mark, doubleTap, seek, voices;
     private LuxColors colors, drops, sends;
+    private LuxTiles presets;
+    private LuxEqualizer.Sliders sliders;
     private LuxStyles styles;
     private LuxMenuEditor menu;
     private LuxTabsEditor tabs;
@@ -126,6 +132,7 @@ public class LuxPageActivity extends LuxFragment {
             case STYLE: return t("Change style", "Изменить стиль");
             case MENU: return t("Menu of a message", "Меню сообщения");
             case TABS: return t("Bottom tabs", "Нижние вкладки");
+            case EQUALIZER: return LuxEqualizer.title();
             default: return t("Other", "Другое");
         }
     }
@@ -185,6 +192,14 @@ public class LuxPageActivity extends LuxFragment {
             case TABS:
                 tabs = own(new LuxTabsEditor(context, resources, currentAccount, this::changed,
                         () -> BulletinFactory.of(this).createImageBulletin(R.drawable.msg_info, get(AyuStrings.TAB_STAYS)).show()));
+                break;
+            case EQUALIZER:
+                presets = own(new LuxTiles(context, resources, t("Ready settings", "Готовые настройки"), null, 2, LuxEqualizer::preset)
+                        .fill(null, LuxEqualizer.presetNames(), null, null, index -> {
+                            LuxEqualizer.setPreset(index);
+                            sliders.update();
+                        }));
+                sliders = own(new LuxEqualizer.Sliders(context, resources, () -> presets.update()));
                 break;
             case CHATS:
                 preview = own(new LuxPreview.Sticker(context, resources));
@@ -265,6 +280,7 @@ public class LuxPageActivity extends LuxFragment {
             case STYLE: fillStyle(items); break;
             case MENU: fillMenu(items); break;
             case TABS: fillTabs(items); break;
+            case EQUALIZER: fillEqualizer(items); break;
             default: fillOther(items); break;
         }
     }
@@ -398,7 +414,17 @@ public class LuxPageActivity extends LuxFragment {
 
         header(items, "Calls and voice messages", "Звонки и голосовые");
         options(items, ExtraOption.CONFIRM_CALL, ExtraOption.NO_PROXIMITY);
+        items.add(LuxRow.value(ROW_EQUALIZER, R.drawable.msg_customize, LuxEqualizer.title(),
+                t("Low, middle and high tones of the voice messages you listen to.", "Низкие, средние и высокие в голосовых, которые ты слушаешь."), LuxEqualizer.name()));
         gap(items);
+    }
+
+    private void fillEqualizer(ArrayList<UItem> items) {
+        items.add(card(presets));
+        gap(items);
+        items.add(card(sliders));
+        info(items, "Works for all voice messages, only on this phone and only while you listen: the messages don't change, the others hear them as before. Start a voice message and move a slider to hear the difference at once.",
+                "Действует на все голосовые, только на этом телефоне и только когда ты слушаешь: сами сообщения не меняются, другие слышат их как раньше. Включи голосовое и подвигай ползунок, разница слышна сразу.");
     }
 
     private void fillLook(ArrayList<UItem> items) {
@@ -691,6 +717,7 @@ public class LuxPageActivity extends LuxFragment {
             case ROW_SYSTEM: editDevice(LuxDevice.SYSTEM); return;
             case ROW_MOTION: chooseMotion(); return;
             case ROW_STYLE_PAGE: presentFragment(new LuxPageActivity(STYLE)); return;
+            case ROW_EQUALIZER: presentFragment(new LuxPageActivity(EQUALIZER)); return;
             case ROW_MENU_PAGE: presentFragment(new LuxPageActivity(MENU)); return;
             case ROW_MENU_ALL: LuxMenu.showAll(); menu.update(); break;
             case ROW_BOTTOM_TABS: presentFragment(new LuxPageActivity(TABS)); return;

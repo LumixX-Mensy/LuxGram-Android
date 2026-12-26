@@ -3974,6 +3974,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             closeRoundPip();
             try {
                 audioPlayer = new VideoPlayer();
+                audioPlayer.setVoice(messageObject.isVoice());
                 int tag = ++playerNum;
                 audioPlayer.setDelegate(new VideoPlayer.VideoPlayerDelegate() {
                     @Override

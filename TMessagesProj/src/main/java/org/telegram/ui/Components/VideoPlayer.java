@@ -242,6 +242,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         this.looper = looper;
     }
 
+    private boolean isVoice;
+    /** LuxGram: voice messages go through the equalizer. To be called before the player is prepared. */
+    public void setVoice(boolean isVoice) {
+        this.isVoice = isVoice;
+    }
+
     private void ensurePlayerCreated() {
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
             .setAllocator(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
@@ -1836,7 +1842,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             return new DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(new AudioProcessor[]{
+                    .setAudioProcessors(isVoice ? new AudioProcessor[]{
+                            new TeeAudioProcessor(new VisualizerBufferSink()),
+                            new com.radolyn.ayugram.LuxEqualizer.Processor()
+                    } : new AudioProcessor[]{
                             new TeeAudioProcessor(new VisualizerBufferSink())
                     })
                     .build();

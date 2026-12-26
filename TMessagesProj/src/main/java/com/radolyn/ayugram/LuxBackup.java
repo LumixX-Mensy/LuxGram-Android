@@ -259,7 +259,7 @@ public final class LuxBackup {
                 case "avatarCorners": return number >= 0 && number <= 100;
                 case "doubleTapAction": return number >= ExtraOption.DOUBLE_TAP_REACTION && number <= ExtraOption.DOUBLE_TAP_EDIT;
                 case "lux_round_video_bitrate": return number == 0 || number >= 500_000 && number <= 20_000_000;
-                default: return LuxChoice.has(key);
+                default: return LuxChoice.has(key) || LuxEqualizer.has(key) && Math.abs(number) <= LuxEqualizer.MOST;
             }
         }
         if (value instanceof String) {
