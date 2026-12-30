@@ -54,7 +54,7 @@ public final class AyuConfig {
     public static volatile boolean checkUpdates = preferences.getBoolean("checkUpdates", true);
 
     /** The channel of LuxGram as the last tab above the chats, see {@link LuxChannel}. */
-    public static volatile boolean channelTab = preferences.getBoolean("channelTab", true);
+    public static volatile boolean channelTab = preferences.getBoolean("channelTab", false);
 
     private AyuConfig() {}
 

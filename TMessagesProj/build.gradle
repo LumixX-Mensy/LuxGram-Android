@@ -170,7 +170,7 @@ android {
         // Where the app looks for its new versions. Without an address it does not look.
         buildConfigField "String", "LUXGRAM_UPDATES", "\"" + (getProps("LUXGRAM_UPDATES") ?: "") + "\""
         // The link to the channel that the tab "LuxGram" opens. Without it there is no such tab.
-        buildConfigField "String", "LUXGRAM_CHANNEL", "\"" + (getProps("LUXGRAM_CHANNEL") ?: "") + "\""
+        buildConfigField "String", "LUXGRAM_CHANNEL", "\"" + (getProps("LUXGRAM_CHANNEL") ?: "https://t.me/LuXGrame") + "\""
         buildConfigField "int", "LUXGRAM_BUILD", LUXGRAM_BUILD
 
         externalNativeBuild {

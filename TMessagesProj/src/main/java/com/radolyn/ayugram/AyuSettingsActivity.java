@@ -31,6 +31,9 @@ public class AyuSettingsActivity extends LuxFragment {
 
     private static final int CAMERA = 100;
     private static final int CHANNEL = 101;
+    private static final int SHARE = 102;
+    private static final int COPY = 103;
+    private static final int PAGE = 104;
 
     private LinearLayout header;
     private Status ghost, quality, privacy;
@@ -159,7 +162,13 @@ public class AyuSettingsActivity extends LuxFragment {
 
         if (LuxChannel.exists()) {
             items.add(LuxRow.section(CHANNEL, IconBackgroundColors.PURPLE, R.drawable.settings_channel, t("LuxGram channel", "Канал LuxGram"),
-                    t("News and new versions", "Новости и новые версии"), null));
+                    t("News, new versions and the app to download", "Новости, новые версии и приложение для скачивания"), null));
+            items.add(LuxRow.section(SHARE, IconBackgroundColors.GREEN, R.drawable.msg_share, t("Share with friends", "Поделиться с друзьями"),
+                    t("Choose chats and the link to LuxGram goes there", "Выбери чаты, и туда уйдёт ссылка на LuxGram"), null));
+            items.add(LuxRow.section(COPY, IconBackgroundColors.BLUE, R.drawable.msg_copy, t("Copy the link", "Скопировать ссылку"),
+                    org.telegram.messenger.BuildConfig.LUXGRAM_CHANNEL.replace("https://", ""), null));
+            items.add(LuxRow.section(PAGE, IconBackgroundColors.GRAY, R.drawable.msg_link, t("LuxGram page", "Страница LuxGram"),
+                    t("GitHub: versions for Android and Windows, source code", "GitHub: версии для Android и Windows, исходный код"), null));
             gap(items);
         }
     }
@@ -170,6 +179,12 @@ public class AyuSettingsActivity extends LuxFragment {
             presentFragment(new RoundVideoSettingsActivity());
         } else if (item.id == CHANNEL) {
             LuxChannel.open(this);
+        } else if (item.id == SHARE) {
+            LuxChannel.share(this);
+        } else if (item.id == COPY) {
+            LuxChannel.copyLink(this);
+        } else if (item.id == PAGE) {
+            LuxChannel.openPage(this);
         } else if (item.id >= LuxPageActivity.GHOST && item.id <= LuxPageActivity.OTHER) {
             presentFragment(new LuxPageActivity(item.id));
         }
