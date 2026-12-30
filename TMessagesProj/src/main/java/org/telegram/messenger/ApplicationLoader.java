@@ -338,6 +338,7 @@ public class ApplicationLoader extends Application {
             applicationContext = getApplicationContext();
         }
 
+        com.radolyn.ayugram.LuxCrash.start();
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
         try {

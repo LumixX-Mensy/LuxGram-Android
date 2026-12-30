@@ -833,6 +833,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void setRecordingUiFrameClockActive(boolean active) {
         if (active == recordingUiFallbackRegistered) return;
         recordingUiFallbackRegistered = active;
+        com.radolyn.ayugram.LuxCrash.guard(active);
         lastPreviewUiFrameRealtimeNs = 0L;
         if (active) {
             Choreographer60FpsContent.getInstance().addFrameCallback(
@@ -865,6 +866,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         public void onStateChanged(@NonNull RoundVideoSession.StateInfo info) {
             RoundVideoSession.State previous = stateInfo == null ? null : stateInfo.getState();
             stateInfo = info;
+            if (previous != info.getState()) com.radolyn.ayugram.LuxCrash.step("cam " + info.getState().ordinal());
             if (previous == RoundVideoSession.State.RECORDING
                     && info.getState() != RoundVideoSession.State.RECORDING) {
                 saveLastCameraBitmap(true);
@@ -1086,6 +1088,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void switchShape() {
         if (session == null || finishRequested || pendingSend != null) return;
         sendAsSquare = !sendAsSquare;
+        com.radolyn.ayugram.LuxCrash.step(sendAsSquare ? "to square" : "to circle");
         SharedSettings.roundVideoSquare.set(sendAsSquare);
         if (upload != null && sendAsSquare) upload.stop();
         applyShape();

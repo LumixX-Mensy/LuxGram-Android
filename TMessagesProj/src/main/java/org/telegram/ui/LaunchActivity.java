@@ -6155,6 +6155,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private boolean firstAppUpdateCheck = true;
     public void checkAppUpdate(boolean force, Browser.Progress progress) {
         com.radolyn.ayugram.LuxUpdate.onOpen(this);
+        com.radolyn.ayugram.LuxCrash.onOpen(this);
         if (!ApplicationLoader.isStandaloneBuild() && !ApplicationLoader.isBetaBuild()) {
             return;
         }

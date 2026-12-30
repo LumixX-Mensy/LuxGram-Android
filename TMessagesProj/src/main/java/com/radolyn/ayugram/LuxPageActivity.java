@@ -99,6 +99,8 @@ public class LuxPageActivity extends LuxFragment {
     private static final int ROW_GLASS_TINT = 67;
     private static final int ROW_SEND_COLOR = 68;
     private static final int ROW_EQUALIZER = 69;
+    private static final int ROW_CRASHES = 70;
+    private static final int ROW_CRASHES_AUTO = 71;
     private static final int OPTIONS = 1000;
 
     private static final int REQUEST_EXPORT = 7301;
@@ -648,6 +650,16 @@ public class LuxPageActivity extends LuxFragment {
             gap(items);
         }
 
+        header(items, "If something breaks", "Если что-то сломалось");
+        items.add(LuxRow.value(ROW_CRASHES, R.drawable.msg_report, LuxCrash.title(),
+                t("Crashes and freezes are written down on this phone only. The report has the place of the error, the model of the phone and the version, no chats and no account.",
+                        "Вылеты и зависания записываются только на этом телефоне. В отчёте место ошибки, модель телефона и версия, переписок и аккаунта там нет."),
+                LuxCrash.isEmpty() ? t("Empty", "Пусто") : null));
+        items.add(LuxRow.check(ROW_CRASHES_AUTO, R.drawable.msg_recent, LuxCrash.automaticTitle(),
+                t("After a crash the report goes to the group about LuxGram as a message from you, and you join the group if you are not in it. Its members see your name.",
+                        "После вылета отчёт уйдёт в группу LuxGram сообщением от тебя, а если тебя в ней нет, ты вступишь. Участники увидят твоё имя."), LuxCrash.isAutomatic()));
+        gap(items);
+
         header(items, "Settings of LuxGram", "Настройки LuxGram");
         items.add(LuxRow.value(ROW_EXPORT, R.drawable.msg_share, t("Share or save the settings", "Поделиться или сохранить"),
                 t("Send your settings to a friend or to Saved Messages right in LuxGram, or keep the file on the phone. Accounts and chats are not in it.",
@@ -723,6 +735,8 @@ public class LuxPageActivity extends LuxFragment {
             case ROW_BOTTOM_TABS: presentFragment(new LuxPageActivity(TABS)); return;
             case ROW_BADGE: turnBadge(); return;
             case ROW_BOTTOM_TABS_RESET: LuxTabs.reset(); tabs.update(); break;
+            case ROW_CRASHES: LuxCrash.send(this); return;
+            case ROW_CRASHES_AUTO: LuxCrash.setAutomatic(!LuxCrash.isAutomatic()); break;
             case ROW_EXPORT: share(null); return;
             case ROW_IMPORT: chooseFile(false); return;
             case ROW_RESET: confirmReset(); return;
