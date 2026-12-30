@@ -73,8 +73,8 @@ public enum ExtraOption {
         "Вместо эмодзи Telegram будут те, что стоят в твоём телефоне."),
 
     HIDE_REACTIONS("hideReactions", R.drawable.msg_reactions, "Hide reactions", "Скрыть реакции",
-        "Reactions under messages are not shown. You can still send yours.",
-        "Реакции под сообщениями не показываются. Поставить свою всё равно можно."),
+        "Reactions under messages are not shown. You can still send yours from the menu of a message, a double tap doesn't send any.",
+        "Реакции под сообщениями не показываются. Свою можно поставить через меню сообщения, двойное нажатие её не ставит."),
     EDITED_ICON("editedIcon", R.drawable.msg_edit, "A pencil instead of “edited”", "Карандаш вместо «изменено»",
         "A small ✎ next to the time takes less room than the word.",
         "Рядом со временем будет маленький значок ✎: он занимает меньше места, чем слово."),
@@ -97,8 +97,8 @@ public enum ExtraOption {
         "The camera button in the attachment menu opens the Samsung camera with all its modes. The live picture in the menu is off, which saves battery.",
         "Кнопка камеры в меню вложений откроет камеру Samsung со всеми её режимами. Живая картинка в самом меню не включается, и это бережёт батарею."),
     FAST_DOWNLOADS("fastDownloads", R.drawable.msg_speed, "No limits", "Без ограничений",
-        "LuxGram takes the whole channel your internet gives: files load in big 1 MB parts, dozens at a time, and a video is sent in several streams. Telegram's own server limits still apply, especially without Premium. On a weak connection a video may start a little slower \u2014 turn it off then.",
-        "LuxGram занимает весь канал, который даёт интернет: файлы качаются большими кусками по 1 МБ, десятками сразу, а видео отправляется в несколько потоков. Ограничения самих серверов Telegram всё равно действуют, особенно без Premium. На слабом интернете видео может начинаться чуть дольше — тогда выключи."),
+        "LuxGram takes the whole channel your internet gives: files load in dozens of parts at a time, and a video is sent in several streams. Telegram's own server limits still apply, especially without Premium. On a weak connection a video may start a little slower \u2014 turn it off then.",
+        "LuxGram занимает весь канал, который даёт интернет: файлы качаются десятками кусков сразу, а видео отправляется в несколько потоков. Ограничения самих серверов Telegram всё равно действуют, особенно без Premium. На слабом интернете видео может начинаться чуть дольше — тогда выключи."),
 
     STORIES_ASK("storiesAsk", R.drawable.msg_stories_stealth2, "Ask before opening stories", "Спрашивать перед чужими историями",
         "Before a story opens, the app asks whether to watch it unnoticed or as usual.",

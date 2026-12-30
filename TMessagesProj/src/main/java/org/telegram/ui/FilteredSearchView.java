@@ -738,8 +738,10 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                     totalCount = res.count;
                     currentDataQuery = finalQuery;
                     int n = messageObjects.size();
+                    final int luxBefore = messages.size();
                     for (int i = 0; i < n; i++) {
                         MessageObject messageObject = messageObjects.get(i);
+                        if (com.radolyn.ayugram.LuxChatRules.isLocked(messageObject.getDialogId())) continue; // LuxGram
                         ArrayList<MessageObject> messageObjectsByDate = sectionArrays.get(messageObject.monthKey);
                         if (messageObjectsByDate == null) {
                             messageObjectsByDate = new ArrayList<>();
@@ -757,7 +759,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
                     if (messages.size() > totalCount) {
                         totalCount = messages.size();
                     }
-                    endReached = messages.size() >= totalCount;
+                    endReached = messages.size() >= totalCount || n > 0 && messages.size() == luxBefore;
 
                     if (messages.isEmpty()) {
                         if (currentSearchFilter != null) {

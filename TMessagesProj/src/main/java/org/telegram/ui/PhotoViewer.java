@@ -6524,7 +6524,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
 
             private void seekTo(float progress) {
-                seekTo = (int) (videoDuration * progress);
+                // LuxGram: videoDuration comes late or never, and 0 of it threw the video back to its beginning
+                luxSeekWanted = progress;
+                final long luxDuration = getVideoDuration();
+                seekTo = (int) ((luxDuration > 0 ? luxDuration : videoDuration) * progress);
                 if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH) {
                     seekVideoOrWebTo(seekTo);
                     if (sendPhotoType == SELECT_TYPE_AVATAR) {
@@ -10562,7 +10565,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         preparePlayer(videoUrises, uri, playWhenReady, preview, null, livePhoto, 0);
     }
 
+    /** LuxGram: where the slider under a video of the gallery was put, -1 while nobody touched it. */
+    private float luxSeekWanted = -1;
+
     private void preparePlayer(ArrayList<VideoPlayer.Quality> videoUrises, Uri uri, boolean playWhenReady, boolean preview, MediaController.SavedFilterState savedFilterState, boolean livePhoto, long videoByteOffset) {
+        luxSeekWanted = -1;
         if (!preview) {
             currentPlayingVideoFile = uri;
             currentPlayingVideoQualityFiles = videoUrises;
@@ -10725,7 +10732,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     if (firstState && videoPlayer != null && videoPlayer.getDuration() != C.TIME_UNSET) {
                         firstState = false;
-                        if (imagesArr.isEmpty() && secureDocuments.isEmpty() && imagesArrLocations.isEmpty() && !imagesArrLocals.isEmpty() && switchingToIndex >= 0 && switchingToIndex < imagesArrLocals.size()) {
+                        if (luxSeekWanted >= 0) { // LuxGram: the slider was moved before the video was ready
+                            seekVideoOrWebToProgress(luxSeekWanted);
+                        } else if (imagesArr.isEmpty() && secureDocuments.isEmpty() && imagesArrLocations.isEmpty() && !imagesArrLocals.isEmpty() && switchingToIndex >= 0 && switchingToIndex < imagesArrLocals.size()) {
                             Object object = imagesArrLocals.get(switchingToIndex);
                             if (object instanceof MediaController.PhotoEntry) {
                                 MediaController.PhotoEntry photoEntry = ((MediaController.PhotoEntry) object);

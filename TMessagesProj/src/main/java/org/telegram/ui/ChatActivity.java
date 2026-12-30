@@ -1979,6 +1979,9 @@ public class ChatActivity extends BaseFragment implements
             if (com.radolyn.ayugram.ExtraOption.doubleTap != com.radolyn.ayugram.ExtraOption.DOUBLE_TAP_REACTION) {
                 return getDoubleTapAction(view) != com.radolyn.ayugram.ExtraOption.DOUBLE_TAP_NONE;
             }
+            if (com.radolyn.ayugram.ExtraOption.HIDE_REACTIONS.on && dialog_id != getUserConfig().getClientUserId()) { // LuxGram: nobody wants to send what they can't see
+                return false;
+            }
             String reactionStringSetting = getMediaDataController().getDoubleTapReaction();
             TLRPC.TL_availableReaction reaction = getMediaDataController().getReactionsMap().get(reactionStringSetting);
             if (reaction == null && (reactionStringSetting == null || !reactionStringSetting.startsWith("animated_"))) {

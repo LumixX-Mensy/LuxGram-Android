@@ -174,6 +174,13 @@ public final class LuxUpdate {
         return preferences.getLong("checkedAt", 0);
     }
 
+    /** When the newest published version came out, in words. */
+    public static String released() {
+        // the lists of build 61 and older ones have no date
+        final long at = Math.max(preferences.getLong("releasedAt", 0), 1798305014L);
+        return LuxFragment.t("Last update came out: ", "Последнее обновление вышло: ") + org.telegram.messenger.LocaleController.formatDateTime(at, true);
+    }
+
     private static Version load() {
         final String list = preferences.getString("list", null);
         if (list == null) {
@@ -310,6 +317,9 @@ public final class LuxUpdate {
     private static void set(Version newest, JSONObject json) {
         final boolean newer = isNewer(json);
         final SharedPreferences.Editor editor = preferences.edit().putLong("checkedAt", System.currentTimeMillis());
+        if (json.optLong("date") > 0) {
+            editor.putLong("releasedAt", json.optLong("date"));
+        }
         if (newer) {
             editor.putString("list", json.toString());
         } else {

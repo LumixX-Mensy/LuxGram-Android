@@ -294,6 +294,8 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
             }
             FileLoader.getInstance(currentAccount).getCurrentLoadingFiles(currentLoadingFilesTmp);
             FileLoader.getInstance(currentAccount).getRecentLoadingFiles(recentLoadingFilesTmp);
+            com.radolyn.ayugram.LuxChatRules.withoutLocked(currentLoadingFilesTmp);
+            com.radolyn.ayugram.LuxChatRules.withoutLocked(recentLoadingFilesTmp);
 
             for (int i = 0; i < currentLoadingFiles.size(); i++) {
                 currentLoadingFiles.get(i).setQuery(null);
@@ -317,6 +319,8 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
 
             FileLoader.getInstance(currentAccount).getCurrentLoadingFiles(currentLoadingFilesTmp);
             FileLoader.getInstance(currentAccount).getRecentLoadingFiles(recentLoadingFilesTmp);
+            com.radolyn.ayugram.LuxChatRules.withoutLocked(currentLoadingFilesTmp);
+            com.radolyn.ayugram.LuxChatRules.withoutLocked(recentLoadingFilesTmp);
 
             String q = searchQuery.toLowerCase();
             final boolean sameQuery = q.equals(lastQueryString);

@@ -298,11 +298,19 @@ public class FileLoadOperation {
         boolean isLocallyCreatedFile(String path);
     }
 
+    /** LuxGram: when the server last asked to slow down. */
+    public static volatile long luxSlowedAt;
+
+    private boolean luxFast() {
+        return com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on && !forceSmallChunk && (luxSlowedAt == 0 || SystemClock.elapsedRealtime() - luxSlowedAt > 5 * 60 * 1000);
+    }
+
     private void updateParams() {
-        if (com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on && !forceSmallChunk) {
-            // "No limits": the biggest part the server takes (1 MB) and as many parts in flight
-            // as the native scheduler allows without the byte budget (MAX_DOWNLOAD_REQUESTS).
-            downloadChunkSizeBig = 1024 * 1024;
+        if (luxFast()) {
+            // "No limits": many usual parts in flight, as many as the native scheduler allows without the byte budget.
+            // Not bigger parts: one may not cross a border of 1 MB, and a video whose beginning is there already goes on
+            // from the middle of a megabyte. The server refused that, and the rest came in parts of 32 KB.
+            downloadChunkSizeBig = 1024 * 128;
             maxDownloadRequests = 32;
             maxDownloadRequestsBig = 32;
         } else if ((preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get()) && !forceSmallChunk) {
@@ -859,7 +867,7 @@ public class FileLoadOperation {
     // Snapshot the policy for this operation, including its connection pool.
     // Streams use it too, like TDLib, which shares one downloader between streaming and downloads.
     private void updateDownloadByteBudget() {
-        if (com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on && !forceSmallChunk && !isStory && !isStream) {
+        if (luxFast() && !isStory && !isStream) {
             // Skip the byte budget so the native count-based scheduler (MAX_DOWNLOAD_REQUESTS) applies,
             // and spread the parts over all download connections.
             useDownloadByteBudget = false;
@@ -2122,7 +2130,7 @@ public class FileLoadOperation {
                 if (!forceSmallChunk) {
                     forceSmallChunk = true;
                     currentDownloadChunkSize =  1024 * 32;
-                    currentMaxDownloadRequests = 4;
+                    currentMaxDownloadRequests = 16; // LuxGram: 4 parts of 32 KB are too slow for a video
                 }
                 startDownloadRequest(requestInfo.connectionType);
             } else if (error.text.contains("FILE_MIGRATE_")) {

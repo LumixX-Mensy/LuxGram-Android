@@ -391,7 +391,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 return hlsMediaSourceFactory.createMediaSource(mediaItem);
             default:
                 if (progressiveMediaSourceFactory == null) {
-                    progressiveMediaSourceFactory = new ProgressiveMediaSource.Factory(mediaDataSourceFactory);
+                    progressiveMediaSourceFactory = new ProgressiveMediaSource.Factory(mediaDataSourceFactory, new com.radolyn.ayugram.LuxExtractors());
                 }
                 return progressiveMediaSourceFactory.createMediaSource(mediaItem);
         }

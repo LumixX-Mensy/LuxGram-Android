@@ -639,9 +639,9 @@ public class LuxPageActivity extends LuxFragment {
             header(items, "New versions", "Новые версии");
             items.add(version == null
                     ? LuxRow.value(ROW_UPDATE, R.drawable.msg_download, t("Check for a new version", "Проверить обновление"),
-                            t("Installed: ", "Стоит версия ") + installed() + ". " + checked(), null)
+                            t("Installed: ", "Стоит версия ") + installed() + ". " + checked() + "\n" + LuxUpdate.released(), null)
                     : LuxRow.value(ROW_UPDATE, R.drawable.msg_download, t("A new LuxGram is out", "Вышел новый LuxGram"),
-                            t("Installed: ", "Стоит версия ") + installed() + t(", new: ", ", новая ") + version.title() + ".", version.size()));
+                            t("Installed: ", "Стоит версия ") + installed() + t(", new: ", ", новая ") + version.title() + ".\n" + LuxUpdate.released(), version.size()));
             items.add(LuxRow.check(ROW_UPDATE_AUTO, R.drawable.msg_recent, t("Tell me about new versions", "Сообщать о новых версиях"),
                     t("LuxGram looks at its page on GitHub twice a day, only while it is open. Nothing about you is sent.",
                             "LuxGram два раза в день заглядывает на свою страницу на GitHub, и только пока открыт. О тебе ничего не отправляется."), AyuConfig.checkUpdates));

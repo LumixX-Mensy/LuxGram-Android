@@ -7032,10 +7032,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
                 PhotoViewer.getInstance().closePhoto(false, false);
             }
-            final BaseFragment luxChat = getLastFragment();
-            if (luxChat instanceof ChatActivity) {
-                com.radolyn.ayugram.LuxChatCover.update((ChatActivity) luxChat);
-            }
+            com.radolyn.ayugram.LuxChatCover.update(getLastFragment());
         }
         Browser.unbindCustomTabsService(this);
         ApplicationLoader.mainInterfaceStopped = true;

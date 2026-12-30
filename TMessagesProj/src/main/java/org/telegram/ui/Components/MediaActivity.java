@@ -184,6 +184,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         final FrameLayout frameLayout = new FrameLayout(context) {
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (com.radolyn.ayugram.LuxChatCover.covers(this)) return super.dispatchTouchEvent(ev);
                 if (sharedMediaLayout != null && sharedMediaLayout.isInFastScroll()) {
                     return sharedMediaLayout.dispatchFastScrollEvent(ev);
                 }
@@ -755,6 +756,13 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
 
     public long getDialogId() {
         return dialogId;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        com.radolyn.ayugram.LuxChatCover.update(this);
+        AndroidUtilities.runOnUIThread(() -> com.radolyn.ayugram.LuxChatCover.appeared(this), 350);
     }
 
     @Override

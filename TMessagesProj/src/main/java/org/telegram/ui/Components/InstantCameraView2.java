@@ -498,15 +498,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setVideoBitrate(videoBitrate)
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
                 .setFrameRate(SharedSettings.roundVideoFrameRate.get())
-                // LuxGram: the composition blurs everything outside of the circle and draws the logo there
-                .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
+                // LuxGram: the file always has the whole square, apps cut the circle out when they show it. So the
+                // shape can change at any moment and the beginning of a square has no round edges
+                .setCompositionEnabled(false)
                 .setAppendOnlyOutput(secretChat)
                 .setVoice(com.radolyn.ayugram.LuxChoice.VOICE.value)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
                 .build();
-        session.setSquare(sendAsSquare);
         MediaController.getInstance().requestRecordAudioFocus(true);
         session.start();
         startAnimation(true, fromPaused);
@@ -1087,7 +1087,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session == null || finishRequested || pendingSend != null) return;
         sendAsSquare = !sendAsSquare;
         SharedSettings.roundVideoSquare.set(sendAsSquare);
-        session.setSquare(sendAsSquare);
         if (upload != null && sendAsSquare) upload.stop();
         applyShape();
         try {

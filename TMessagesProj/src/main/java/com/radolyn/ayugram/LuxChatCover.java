@@ -34,31 +34,34 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.MediaActivity;
 import org.telegram.ui.Components.ScaleStateListAnimator;
+import org.telegram.ui.ProfileActivity;
 
-/** Lies over a chat with a password until it is typed. */
+/** Lies over a chat with a password, its profile and its media until it is typed. */
 @SuppressLint("ViewConstructor")
 public final class LuxChatCover extends FrameLayout {
 
-    private final ChatActivity chat;
+    private final BaseFragment page;
     private final long dialogId;
     private AlertDialog question;
     private boolean asked;
 
     /** Puts the cover on or takes it off. */
-    public static void update(ChatActivity chat) {
-        if (!(chat.getFragmentView() instanceof ViewGroup)) return;
-        final ViewGroup root = (ViewGroup) chat.getFragmentView();
+    public static void update(BaseFragment page) {
+        if (page == null || !(page.getFragmentView() instanceof ViewGroup)) return;
+        final ViewGroup root = (ViewGroup) page.getFragmentView();
         LuxChatCover cover = null;
         for (int i = root.getChildCount() - 1; i >= 0 && cover == null; i--) {
             if (root.getChildAt(i) instanceof LuxChatCover) cover = (LuxChatCover) root.getChildAt(i);
         }
-        if (!LuxChatRules.isLocked(chat.getDialogId())) {
+        final long dialogId = dialogOf(page);
+        if (dialogId == 0 || !LuxChatRules.isLocked(dialogId)) {
             if (cover != null) cover.leave();
             return;
         }
         if (cover == null) {
-            cover = new LuxChatCover(root.getContext(), chat);
+            cover = new LuxChatCover(root.getContext(), page, dialogId);
             root.addView(cover, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             AndroidUtilities.hideKeyboard(root);
         } else {
@@ -67,15 +70,36 @@ public final class LuxChatCover extends FrameLayout {
         cover.asked = false;
     }
 
-    /** The chat is on the screen now: the question comes by itself, once. */
-    public static void appeared(ChatActivity chat) {
-        update(chat);
-        if (!(chat.getFragmentView() instanceof ViewGroup)) return;
-        final ViewGroup root = (ViewGroup) chat.getFragmentView();
+    /** @return 0 for a page that belongs to no chat. The own profile and stories are not a part of Saved Messages. */
+    private static long dialogOf(BaseFragment page) {
+        if (page instanceof ChatActivity) return ((ChatActivity) page).getDialogId();
+        final long self = page.getUserConfig().getClientUserId();
+        if (page instanceof ProfileActivity) {
+            final ProfileActivity profile = (ProfileActivity) page;
+            return profile.getDialogId() == self && !profile.saved ? 0 : profile.getDialogId();
+        }
+        if (page instanceof MediaActivity) {
+            final long dialogId = ((MediaActivity) page).getDialogId();
+            return dialogId == self && page.getArguments().getInt("type", MediaActivity.TYPE_MEDIA) != MediaActivity.TYPE_MEDIA ? 0 : dialogId;
+        }
+        return 0;
+    }
+
+    /** The page under the cover must not feel the fingers. */
+    public static boolean covers(ViewGroup root) {
+        final View last = root.getChildAt(root.getChildCount() - 1);
+        return last instanceof LuxChatCover && last.getTag() == null;
+    }
+
+    /** The page is on the screen now: the question comes by itself, once. */
+    public static void appeared(BaseFragment page) {
+        update(page);
+        if (!(page.getFragmentView() instanceof ViewGroup)) return;
+        final ViewGroup root = (ViewGroup) page.getFragmentView();
         for (int i = 0; i < root.getChildCount(); i++) {
             if (root.getChildAt(i) instanceof LuxChatCover) {
                 final LuxChatCover cover = (LuxChatCover) root.getChildAt(i);
-                if (!cover.asked && !chat.isInPreviewMode() && !chat.isPaused()) {
+                if (!cover.asked && !page.isInPreviewMode() && !page.isPaused()) {
                     cover.asked = true;
                     cover.ask();
                 }
@@ -84,11 +108,11 @@ public final class LuxChatCover extends FrameLayout {
         }
     }
 
-    private LuxChatCover(Context context, ChatActivity chat) {
+    private LuxChatCover(Context context, BaseFragment page, long dialogId) {
         super(context);
-        this.chat = chat;
-        this.dialogId = chat.getDialogId();
-        final Theme.ResourcesProvider resources = chat.getResourceProvider();
+        this.page = page;
+        this.dialogId = dialogId;
+        final Theme.ResourcesProvider resources = page.getResourceProvider();
         final int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resources), accent = Theme.getColor(Theme.key_featuredStickers_addButton, resources);
         setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, resources) | 0xFF000000);
         setClickable(true);
@@ -126,7 +150,7 @@ public final class LuxChatCover extends FrameLayout {
         list.addView(button, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48));
         addView(list, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
 
-        if (!chat.isInPreviewMode()) {
+        if (!page.isInPreviewMode()) {
             final ImageView back = new ImageView(context);
             back.setScaleType(ImageView.ScaleType.CENTER);
             final BackDrawable arrow = new BackDrawable(false);
@@ -134,15 +158,15 @@ public final class LuxChatCover extends FrameLayout {
             back.setImageDrawable(arrow);
             back.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resources)));
             back.setContentDescription(LocaleController.getString(R.string.AccDescrGoBack));
-            back.setOnClickListener(v -> chat.finishFragment());
+            back.setOnClickListener(v -> page.finishFragment());
             addView(back, LayoutHelper.createFrame(56, 56, Gravity.TOP | Gravity.LEFT, 0, AndroidUtilities.statusBarHeight / AndroidUtilities.density, 0, 0));
         }
     }
 
     private void ask() {
-        if (question != null && question.isShowing() || chat.getParentActivity() == null || chat.isInPreviewMode()) return;
-        question = LuxPassword.ask(chat.getParentActivity(), chat.getResourceProvider(), t("Password of the chat", "Пароль чата"), null, t("Open", "Открыть"),
-                password -> LuxChatRules.open(dialogId, password), () -> update(chat));
+        if (question != null && question.isShowing() || page.getParentActivity() == null || page.isInPreviewMode()) return;
+        question = LuxPassword.ask(page.getParentActivity(), page.getResourceProvider(), t("Password of the chat", "Пароль чата"), null, t("Open", "Открыть"),
+                password -> LuxChatRules.open(dialogId, password), () -> update(page));
     }
 
     private void leave() {
@@ -151,7 +175,7 @@ public final class LuxChatCover extends FrameLayout {
         setTag(true);
         animate().alpha(0f).setDuration(180).withEndAction(() -> {
             if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
-            chat.updateMessagesVisiblePart(false); // what was not seen before is read now
+            if (page instanceof ChatActivity) ((ChatActivity) page).updateMessagesVisiblePart(false); // what was not seen before is read now
         }).start();
     }
 
@@ -198,8 +222,8 @@ public final class LuxChatCover extends FrameLayout {
         final boolean has = LuxChatRules.hasPassword(dialogId);
         list.addView(LuxRow.view(context, resources, R.drawable.msg_pin_code, has ? t("Remove the password", "Убрать пароль") : t("Set a password", "Поставить пароль"),
                 has ? t("The chat opens without it again.", "Чат снова будет открываться без него.")
-                        : t("LuxGram asks for it when the chat is opened. The list of chats and notifications show no text of its messages.",
-                        "LuxGram спросит его, когда откроешь чат. В списке чатов и уведомлениях не будет текста сообщений."), () -> {
+                        : t("LuxGram asks for it when the chat, its profile or its media are opened. The list of chats and notifications show no text of its messages.",
+                        "LuxGram спросит его, когда откроешь чат, его профиль или медиа. В списке чатов и уведомлениях не будет текста сообщений."), () -> {
                     sheet.dismiss();
                     if (has) removePassword(fragment, dialogId); else newPassword(fragment, dialogId);
                 }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));

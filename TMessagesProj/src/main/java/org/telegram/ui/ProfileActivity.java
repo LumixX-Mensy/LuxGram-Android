@@ -3458,6 +3458,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (com.radolyn.ayugram.LuxChatCover.covers(this)) return super.dispatchTouchEvent(ev);
                 if (pinchToZoomHelper.isInOverlayMode()) {
                     return pinchToZoomHelper.onTouchEvent(ev);
                 }
@@ -6426,6 +6427,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         setupHeaderGlass();
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
+        com.radolyn.ayugram.LuxChatCover.update(this);
         return fragmentView;
     }
 
@@ -10454,6 +10456,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        com.radolyn.ayugram.LuxChatCover.update(this);
+        AndroidUtilities.runOnUIThread(() -> com.radolyn.ayugram.LuxChatCover.appeared(this), 350);
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onResume();
         }

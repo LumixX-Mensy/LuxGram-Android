@@ -119,7 +119,7 @@ final class LuxUpdateCard extends LinearLayout implements NotificationCenter.Not
         } else if (version == null) {
             title.setText(t("Check for a new version", "Проверить обновление"));
             final long time = LuxUpdate.checkedAt();
-            info.setText(time == 0 ? installed : installed + "\n" + t("Checked: ", "Проверено: ") + LocaleController.formatDateTime(time / 1000, true));
+            info.setText(installed + "\n" + LuxUpdate.released() + (time == 0 ? "" : "\n" + t("Checked: ", "Проверено: ") + LocaleController.formatDateTime(time / 1000, true)));
             line.set(false, -1);
         } else if (LuxUpdate.isDownloading()) {
             final float progress = LuxUpdate.progress();
@@ -132,7 +132,7 @@ final class LuxUpdateCard extends LinearLayout implements NotificationCenter.Not
             line.set(false, 1);
         } else {
             title.setText(t("Update LuxGram", "Обновить LuxGram"));
-            info.setText(t("A new version is out: ", "Вышла новая версия ") + version.title() + ", " + version.size());
+            info.setText(t("A new version is out: ", "Вышла новая версия ") + version.title() + ", " + version.size() + "\n" + LuxUpdate.released());
             line.set(false, -1);
         }
     }

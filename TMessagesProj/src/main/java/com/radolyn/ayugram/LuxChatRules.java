@@ -109,6 +109,11 @@ public final class LuxChatRules {
         return hasPassword(dialogId) && !opened.contains(dialogId);
     }
 
+    /** Files of a closed chat are not shown among the downloads either. */
+    public static void withoutLocked(java.util.ArrayList<org.telegram.messenger.MessageObject> messages) {
+        if (!locks.isEmpty()) messages.removeIf(message -> isLocked(message.getDialogId()));
+    }
+
     /** What stands in the list of chats and in a notification instead of the message. */
     public static String hidden() {
         return t("New message", "Новое сообщение");
