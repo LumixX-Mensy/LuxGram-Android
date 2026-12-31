@@ -399,6 +399,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                             recordSampleStats(true, info);
                             recordCodecLatency(info.presentationTimeUs);
                             writeSample(true, videoCodec.getOutputBuffer(index), info);
+                            adjustBitrate(info.presentationTimeUs);
                         } else {
                             droppedVideoAfterStop++;
                         }
@@ -725,6 +726,26 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             com.radolyn.ayugram.LuxRecordMeter.written(sourceInfo.size);
         } catch (IOException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private int bitrateNow;
+    private long bitrateCheckedUs = Long.MIN_VALUE;
+
+    /** LuxGram: called for every encoded frame, looks at the size of the file twice a second. */
+    private void adjustBitrate(long ptsUs) {
+        if (stopping || bitrateCheckedUs != Long.MIN_VALUE && ptsUs - bitrateCheckedUs < 500_000) return;
+        bitrateCheckedUs = ptsUs;
+        final int before = bitrateNow == 0 ? videoBitrate : bitrateNow;
+        final int wanted = com.radolyn.ayugram.LuxRecordMeter.allowed(videoBitrate, Math.max(0, timelineOffsetUs) + Math.max(0, ptsUs - firstVideoPtsUs));
+        if (Math.abs(wanted - before) < before / 25) return;
+        try {
+            final android.os.Bundle change = new android.os.Bundle();
+            change.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, wanted);
+            videoCodec.setParameters(change);
+            bitrateNow = wanted;
+        } catch (RuntimeException e) {
+            diagnostics.error("bitrate was not changed", e); // the file is made smaller before sending then
         }
     }
 

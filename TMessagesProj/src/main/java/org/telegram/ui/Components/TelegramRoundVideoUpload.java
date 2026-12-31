@@ -95,7 +95,8 @@ final class TelegramRoundVideoUpload implements
 
     TelegramRoundVideoUpload(int currentAccount, boolean encrypted, int videoBitrate, int side) {
         this.side = side;
-        canBeBig = (videoBitrate + AUDIO_AND_CONTAINER_BITRATE) * MAXIMUM_DURATION_S / 8L > BIG_FILE_SIZE * 9L / 10L;
+        // LuxGram: a circle always goes as a small file, so it can go while it is recorded
+        canBeBig = encrypted && (videoBitrate + AUDIO_AND_CONTAINER_BITRATE) * MAXIMUM_DURATION_S / 8L > BIG_FILE_SIZE * 9L / 10L;
         this.currentAccount = currentAccount;
         this.encrypted = encrypted;
         NotificationCenter.getInstance(currentAccount).addObserver(
@@ -121,7 +122,11 @@ final class TelegramRoundVideoUpload implements
         if (released || generation == null || generation.invalidated) return;
         generation.availableSize = Math.max(generation.availableSize, offset + length);
         // LuxGram: the recording may still have to be fitted into the server's limit
-        if (stopped || !encrypted && (canBeBig || RoundVideoFitter.isNeeded(0, side))) return;
+        if (stopped) return;
+        if (!encrypted && RoundVideoFitter.isNeeded(generation.availableSize, side)) {
+            stop();
+            return;
+        }
         if (canBeBig && !generation.uploadStarted) {
             if (generation.availableSize <= BIG_FILE_SIZE) return;
             startUpload(generation, generation.availableSize);
@@ -163,7 +168,11 @@ final class TelegramRoundVideoUpload implements
         if (released || generation == null || generation.invalidated) return;
         generation.availableSize = Math.max(generation.availableSize, finalSize);
         generation.finalSize = finalSize;
-        if (stopped || !encrypted && RoundVideoFitter.isNeeded(finalSize, side)) return;
+        if (stopped) return;
+        if (!encrypted && RoundVideoFitter.isNeeded(finalSize, side)) {
+            stop();
+            return;
+        }
         if (canBeBig && !generation.uploadStarted) {
             // The file is complete and small: an ordinary upload, its real size is known.
             startUpload(generation, 0);

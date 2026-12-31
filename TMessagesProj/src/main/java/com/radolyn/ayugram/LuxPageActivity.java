@@ -447,8 +447,8 @@ public class LuxPageActivity extends LuxFragment {
         header(items, "Main screen", "Главный экран");
         options(items, ExtraOption.HIDE_STORIES, ExtraOption.HIDE_WRITE_BUTTON, ExtraOption.SNOW, ExtraOption.DRIFTS);
         items.add(LuxRow.value(ROW_MOTION, R.drawable.msg_theme, LuxChoice.MOTION.title(),
-                t("Lights, petals or a neon frame over the whole app. It rests when the screen isn't touched for 45 seconds, and when the battery is low or the phone is hot.",
-                        "Огни, лепестки или неоновая рамка поверх всего приложения. Замирает, если 45 секунд не трогать экран, а также при слабой батарее и нагреве."),
+                t("Lights, petals or a neon frame over the whole app. It rests when the screen isn't touched for 12 seconds, and when the battery is low or the phone is hot.",
+                        "Огни, лепестки или неоновая рамка поверх всего приложения. Замирает, если 12 секунд не трогать экран, а также при слабой батарее и нагреве."),
                 LuxChoice.MOTION.name(LuxChoice.MOTION.value)));
         gap(items);
 

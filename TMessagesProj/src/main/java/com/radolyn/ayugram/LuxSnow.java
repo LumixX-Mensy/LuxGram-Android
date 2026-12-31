@@ -27,8 +27,8 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
  */
 public class LuxSnow extends View implements NotificationCenter.NotificationCenterDelegate {
 
-    private static final int COUNT = 64, FRAME = 33;
-    private static final long REST_AFTER = 45_000;
+    private static final int COUNT = 64;
+    private static final long REST_AFTER = LuxRest.MOTION_AFTER;
 
     private final float[] x = new float[COUNT], y = new float[COUNT], size = new float[COUNT], sway = new float[COUNT];
     private final boolean[] falling = new boolean[COUNT];
@@ -143,7 +143,7 @@ public class LuxSnow extends View implements NotificationCenter.NotificationCent
         }
         if (any && focused && !scheduled) {
             scheduled = true;
-            postDelayed(frame, FRAME);
+            postDelayed(frame, LuxRest.untilStep());
         }
     }
 

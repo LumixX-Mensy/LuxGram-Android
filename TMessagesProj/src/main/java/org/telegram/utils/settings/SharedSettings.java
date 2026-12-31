@@ -59,6 +59,19 @@ public final class SharedSettings {
         return value == RoundVideoSession.OutputResolution.P720 ? RoundVideoSession.OutputResolution.P640 : value;
     }
 
+    /**
+     * What is really recorded. A circle that the server would not take in the chosen size is recorded in the largest size it
+     * takes: it can go while it is recorded and nothing is encoded twice. A secret chat has no such limit.
+     */
+    public static RoundVideoSession.OutputResolution getRecordedResolution(boolean square, boolean secret) {
+        final RoundVideoSession.OutputResolution chosen = getVideoResolution(square);
+        if (square || secret) return chosen;
+        final int limit = org.telegram.utils.recorder.round.RoundVideoFitter.getSideLimit();
+        if (chosen.getSize() <= limit) return chosen;
+        return limit >= RoundVideoSession.OutputResolution.P640.getSize()
+                ? RoundVideoSession.OutputResolution.P640 : RoundVideoSession.OutputResolution.P480;
+    }
+
     public static int getVideoBitrate(boolean square) {
         splitQuality();
         final int value = (square ? squareVideoBitrate : roundVideoVideoBitrate).get();

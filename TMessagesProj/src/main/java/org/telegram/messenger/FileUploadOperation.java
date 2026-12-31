@@ -337,10 +337,10 @@ public class FileUploadOperation {
                     }
                     uploadChunkSize = chunkSize;
                 }
-                int uploadingKBytes = com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on && !slowNetwork ? 1024 * 16 : (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes);
-                maxRequestsCount = Math.max(1, uploadingKBytes / uploadChunkSize);
+                // LuxGram: not more than the official app, whatever is set. The server makes who sends more without Premium wait, and the next files wait too.
+                maxRequestsCount = Math.max(1, (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes) / uploadChunkSize);
                 // TDLib uploads premium files over 8 sessions.
-                uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isRealPremium() || com.radolyn.ayugram.ExtraOption.FAST_DOWNLOADS.on ? ConnectionsManager.UploadConnectionsCountPremium : 4;
+                uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isRealPremium() ? ConnectionsManager.UploadConnectionsCountPremium : 4;
 
                 if (isEncrypted) {
                     freeRequestIvs = new ArrayList<>(maxRequestsCount);

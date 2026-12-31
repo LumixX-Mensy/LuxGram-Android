@@ -208,6 +208,14 @@ public class SimpleActionBarMenu extends LinearLayout {
         return width + lp.leftMargin + lp.rightMargin;
     }
 
+    /** LuxGram: a page that comes back shows its buttons as they are, they do not grow anew. */
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        skipNextAnimation = true;
+        requestLayout();
+    }
+
     @Override
     public void onViewAdded(View child) {
         super.onViewAdded(child);

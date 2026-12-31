@@ -485,7 +485,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         placeSliders();
         sendAsSquare = SharedSettings.roundVideoSquare.get();
         final int videoBitrate = SharedSettings.getVideoBitrate(sendAsSquare);
-        activeOutputResolution = SharedSettings.getVideoResolution(sendAsSquare);
+        activeOutputResolution = SharedSettings.getRecordedResolution(sendAsSquare, secretChat);
         applyShape();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat, videoBitrate, activeOutputResolution.getSize());
         if (sendAsSquare) upload.stop();
@@ -1102,6 +1102,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     /** What is on the screen while recording has the shape of what will be sent. */
     private void applyShape() {
+        final int side = activeOutputResolution == null ? 0 : activeOutputResolution.getSize();
+        com.radolyn.ayugram.LuxRecordMeter.limit = sendAsSquare || secretChat || RoundVideoFitter.isNeeded(0, side) ? 0 : RoundVideoFitter.sentSize(Long.MAX_VALUE);
         shapeButton.setImageResource(sendAsSquare ? R.drawable.lux_shape_circle : R.drawable.lux_shape_square);
         shapeButton.setContentDescription(com.radolyn.ayugram.AyuStrings.get(sendAsSquare
                 ? new String[]{"Record a circle", "Снимать кружочком"} : new String[]{"Record a square", "Снимать квадратом"}));

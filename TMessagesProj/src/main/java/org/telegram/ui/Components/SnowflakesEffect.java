@@ -161,6 +161,8 @@ public class SnowflakesEffect {
         }
     }
 
+    private boolean luxScheduled;
+
     public void onDraw(View parent, Canvas canvas) {
         if (parent == null || canvas == null || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
             return;
@@ -190,8 +192,10 @@ public class SnowflakesEffect {
             }
         }
 
-        int createPerFrame = viewType == 0 ? 1 : 10;
-        if (particles.size() < maxCount) {
+        // LuxGram: 24 steps a second instead of every frame of the screen, and no new flakes while nobody touches it
+        final boolean luxRests = com.radolyn.ayugram.LuxRest.motionless();
+        int createPerFrame = viewType == 0 ? 3 : 25;
+        if (!luxRests && !luxScheduled && particles.size() < maxCount) {
             for (int i = 0; i < createPerFrame; i++) {
                 if (particles.size() < maxCount && Utilities.random.nextFloat() > 0.7f) {
                     int statusBarHeight = AndroidUtilities.statusBarHeight;
@@ -238,10 +242,15 @@ public class SnowflakesEffect {
         }
 
         long newTime = System.currentTimeMillis();
-        long dt = Math.min(17, newTime - lastAnimationTime);
+        long dt = Math.min(50, newTime - lastAnimationTime);
         updateParticles(dt);
         lastAnimationTime = newTime;
-        parent.invalidate();
+        if (luxRests && particles.isEmpty()) {
+            com.radolyn.ayugram.LuxRest.wait(parent);
+        } else if (!luxScheduled) {
+            luxScheduled = true;
+            com.radolyn.ayugram.LuxRest.step(parent, () -> luxScheduled = false);
+        }
     }
 
 

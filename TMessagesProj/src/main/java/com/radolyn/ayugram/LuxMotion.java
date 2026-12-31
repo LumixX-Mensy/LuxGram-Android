@@ -32,8 +32,7 @@ public class LuxMotion extends View {
 
     static final int OFF = 0, AURORA = 1, NEON = 2, OCEAN = 3, FIREFLIES = 4, STARDUST = 5, SAKURA = 6, GRID = 7;
 
-    private static final int FRAME = 33;
-    private static final long REST_AFTER = 45_000;
+    private static final long REST_AFTER = LuxRest.MOTION_AFTER;
     private static final int[] AURORA_COLORS = {0x2DFFB3, 0x35C9FF, 0xA66BFF}, OCEAN_COLORS = {0x0F7BFF, 0x16D5E8, 0x1B4BD1};
 
     private final Random random = new Random();
@@ -116,7 +115,7 @@ public class LuxMotion extends View {
         }
         if (focused && !scheduled) {
             scheduled = true;
-            postDelayed(frame, FRAME);
+            postDelayed(frame, LuxRest.untilStep());
         }
     }
 

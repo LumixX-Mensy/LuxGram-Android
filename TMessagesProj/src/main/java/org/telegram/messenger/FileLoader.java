@@ -206,12 +206,22 @@ public class FileLoader extends BaseController {
     private volatile static DispatchQueue2 fileLoaderQueue = new DispatchQueue2("fileUploadQueue");
     private final FilePathDatabase filePathDatabase;
 
-    private final LinkedList<FileUploadOperation> uploadOperationQueue = new LinkedList<>();
-    private final LinkedList<FileUploadOperation> uploadSmallOperationQueue = new LinkedList<>();
+    // LuxGram: photos, voice messages, files and circles do not wait for each other; within one kind they go one after another, so
+    // that a short message does not overtake the long one before it
+    private final LinkedList<FileUploadOperation>[] uploadLines = new LinkedList[]{new LinkedList<>(), new LinkedList<>(), new LinkedList<>(), new LinkedList<>()};
+    private final FileUploadOperation[] uploadsRunning = new FileUploadOperation[uploadLines.length];
+
+    /** Queue of the loader only. A file that is cancelled while it waits does not free the place of the one that runs. */
+    private void startNextUpload(int line, FileUploadOperation finished) {
+        if (finished != null && uploadsRunning[line] == finished) uploadsRunning[line] = null;
+        if (uploadsRunning[line] != null) return;
+        final FileUploadOperation next = uploadLines[line].poll();
+        if (next == null) return;
+        uploadsRunning[line] = next;
+        next.start();
+    }
     private final ConcurrentHashMap<String, FileUploadOperation> uploadOperationPaths = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, FileUploadOperation> uploadOperationPathsEnc = new ConcurrentHashMap<>();
-    private int currentUploadOperationsCount = 0;
-    private int currentUploadSmallOperationsCount = 0;
 
 
     private final ConcurrentHashMap<String, FileLoadOperation> loadOperationPaths = new ConcurrentHashMap<>();
@@ -358,8 +368,9 @@ public class FileLoader extends BaseController {
             uploadSizes.remove(location);
             if (operation != null) {
                 uploadOperationPathsEnc.remove(location);
-                uploadOperationQueue.remove(operation);
-                uploadSmallOperationQueue.remove(operation);
+                for (LinkedList<FileUploadOperation> waiting : uploadLines) {
+                    waiting.remove(operation);
+                }
                 operation.cancel();
             }
         });
@@ -434,6 +445,7 @@ public class FileLoader extends BaseController {
             if (forceSmallFile) {
                 operation.setForceSmallFile();
             }
+            final int line = small ? type == ConnectionsManager.FileTypeAudio ? 1 : 0 : forceSmallFile ? 3 : 2;
             operation.setDelegate(new FileUploadOperation.FileUploadOperationDelegate() {
                 @Override
                 public void didFinishUploadingFile(final FileUploadOperation operation, final TLRPC.InputFile inputFile, final TLRPC.InputEncryptedFile inputEncryptedFile, final byte[] key, final byte[] iv) {
@@ -443,25 +455,7 @@ public class FileLoader extends BaseController {
                         } else {
                             uploadOperationPaths.remove(location);
                         }
-                        if (small) {
-                            currentUploadSmallOperationsCount--;
-                            if (currentUploadSmallOperationsCount < 1) {
-                                FileUploadOperation operation12 = uploadSmallOperationQueue.poll();
-                                if (operation12 != null) {
-                                    currentUploadSmallOperationsCount++;
-                                    operation12.start();
-                                }
-                            }
-                        } else {
-                            currentUploadOperationsCount--;
-                            if (currentUploadOperationsCount < 1) {
-                                FileUploadOperation operation12 = uploadOperationQueue.poll();
-                                if (operation12 != null) {
-                                    currentUploadOperationsCount++;
-                                    operation12.start();
-                                }
-                            }
-                        }
+                        startNextUpload(line, operation);
                         if (delegate != null) {
                             delegate.fileDidUploaded(location, inputFile, inputEncryptedFile, key, iv, operation.getTotalFileSize());
                         }
@@ -479,25 +473,7 @@ public class FileLoader extends BaseController {
                         if (delegate != null) {
                             delegate.fileDidFailedUpload(location, encrypted);
                         }
-                        if (small) {
-                            currentUploadSmallOperationsCount--;
-                            if (currentUploadSmallOperationsCount < 1) {
-                                FileUploadOperation operation1 = uploadSmallOperationQueue.poll();
-                                if (operation1 != null) {
-                                    currentUploadSmallOperationsCount++;
-                                    operation1.start();
-                                }
-                            }
-                        } else {
-                            currentUploadOperationsCount--;
-                            if (currentUploadOperationsCount < 1) {
-                                FileUploadOperation operation1 = uploadOperationQueue.poll();
-                                if (operation1 != null) {
-                                    currentUploadOperationsCount++;
-                                    operation1.start();
-                                }
-                            }
-                        }
+                        startNextUpload(line, operation);
                     });
                 }
 
@@ -508,21 +484,8 @@ public class FileLoader extends BaseController {
                     }
                 }
             });
-            if (small) {
-                if (currentUploadSmallOperationsCount < 1) {
-                    currentUploadSmallOperationsCount++;
-                    operation.start();
-                } else {
-                    uploadSmallOperationQueue.add(operation);
-                }
-            } else {
-                if (currentUploadOperationsCount < 1) {
-                    currentUploadOperationsCount++;
-                    operation.start();
-                } else {
-                    uploadOperationQueue.add(operation);
-                }
-            }
+            uploadLines[line].add(operation);
+            startNextUpload(line, null);
         });
     }
 

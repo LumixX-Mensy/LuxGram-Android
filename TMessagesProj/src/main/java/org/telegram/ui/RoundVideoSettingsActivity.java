@@ -143,7 +143,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
 
     private void updatePreview() {
         final boolean square = SharedSettings.roundVideoSquare.get();
-        final RoundVideoSession.OutputResolution size = SharedSettings.getVideoResolution(square);
+        final RoundVideoSession.OutputResolution size = SharedSettings.getRecordedResolution(square, false);
         final int fps = SharedSettings.roundVideoFrameRate.get().getValue();
         preview.square = square;
         preview.info = SharedSettings.roundVideoInfo.get();
@@ -177,8 +177,8 @@ public class RoundVideoSettingsActivity extends LuxFragment {
         items.add(UItem.asShadow(square
                 ? AyuStrings.get(AyuStrings.ROUND_SQUARE_INFO) + "\n\n" + String.format(AyuStrings.get(AyuStrings.ROUND_SIZE),
                         AndroidUtilities.formatFileSize((SharedSettings.getVideoBitrate(true) + 192_000L) / 8L * 10L))
-                : t("Telegram keeps a video message round only up to 640p, whatever the app. LuxGram records in the chosen quality and makes the picture smaller just before sending, with the highest bitrate Telegram takes. To send the recording untouched, choose the square.",
-                        "Telegram оставляет видео круглым, только если оно не больше 640p, в любом приложении. LuxGram снимает в выбранном качестве и уменьшает картинку прямо перед отправкой, с самым высоким битрейтом, какой принимает Telegram. Чтобы запись ушла нетронутой, выбери квадрат.")));
+                : t("Telegram keeps a video message round only up to 640p, whatever the app. So with 1080p or 4K chosen a circle is recorded in 640p too, only secret chats get the larger size. It is sent while you record it and goes almost at once; the bitrate goes down by itself in a long one, because Telegram takes 12 MB at most. To send 1080p or 4K, choose the square before you record.",
+                        "Telegram оставляет видео круглым, только если оно не больше 640p, в любом приложении. Поэтому, даже если выбрано 1080p или 4K, кружочек снимается в 640p; больше — только в секретных чатах. Он отправляется прямо во время съёмки и уходит почти сразу. В длинном битрейт сам снижается: Telegram принимает не больше 12 МБ. Чтобы отправить в 1080p или 4K, выбери квадрат до начала записи.")));
 
         header(items, "Quality of circles", "Качество кружочков");
         items.add(card(resolution));

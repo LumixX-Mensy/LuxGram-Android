@@ -20,11 +20,50 @@ public final class LuxRest {
     public static final int FPS = 20;
     private static final long AFTER = 6_000;
 
+    /** The snow and the moving backgrounds: one step takes this long, and they stand still so long after the last touch. */
+    static final int STEP = 41;
+    static final long MOTION_AFTER = 12_000;
+
+    /** Until the next common step, so everything that moves is drawn in the same frame and not each in its own. */
+    static long untilStep() {
+        return STEP - SystemClock.uptimeMillis() % STEP;
+    }
+
     private static volatile long touched = SystemClock.uptimeMillis();
     private static final ReferenceList<Drawable> resting = new ReferenceList<>();
 
+    /** True when the snow of Telegram itself has to stop: it was drawn again with every frame of the screen, without an end. */
+    public static boolean motionless() {
+        return SystemClock.uptimeMillis() - touched > MOTION_AFTER;
+    }
+
+    private static final java.util.ArrayList<java.lang.ref.WeakReference<android.view.View>> still = new java.util.ArrayList<>();
+
+    /** Draws the view again at the next step. */
+    public static void step(android.view.View view, Runnable before) {
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            before.run();
+            view.invalidate();
+        }, untilStep());
+    }
+
+    /** Draws the view again after the next touch. */
+    public static void wait(android.view.View view) {
+        for (java.lang.ref.WeakReference<android.view.View> one : still) {
+            if (one.get() == view) return;
+        }
+        still.add(new java.lang.ref.WeakReference<>(view));
+    }
+
     /** Every touch of the main window. */
     public static void touched(MotionEvent event) {
+        if (!still.isEmpty()) {
+            for (java.lang.ref.WeakReference<android.view.View> one : still) {
+                final android.view.View view = one.get();
+                if (view != null) view.invalidate();
+            }
+            still.clear();
+        }
         final boolean rested = resting();
         touched = SystemClock.uptimeMillis();
         if (rested && !resting.isEmpty()) {

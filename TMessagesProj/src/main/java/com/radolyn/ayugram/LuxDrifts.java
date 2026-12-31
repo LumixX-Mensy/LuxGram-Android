@@ -33,8 +33,8 @@ import java.util.Random;
  */
 public class LuxDrifts extends View {
 
-    private static final int COUNT = 40, CELLS = 48, FRAME = 41, KEEP = 120;
-    private static final long REST_AFTER = 45_000, LIE_EVERY = 250;
+    private static final int COUNT = 40, CELLS = 48, KEEP = 120;
+    private static final long REST_AFTER = LuxRest.MOTION_AFTER, LIE_EVERY = 250;
 
     private final ViewGroup list;
     /** The height of the snow along the upper edge of every chat, in pixels. */
@@ -161,7 +161,7 @@ public class LuxDrifts extends View {
         }
         if (any && !scheduled) {
             scheduled = true;
-            postDelayed(frame, FRAME);
+            postDelayed(frame, LuxRest.untilStep());
         }
     }
 
