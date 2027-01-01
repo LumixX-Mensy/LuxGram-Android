@@ -18,7 +18,7 @@ public final class LuxRecordMeter {
     /** The camera driver or the gyroscope steadies the picture now; checked by the answer of the camera, not by the setting. */
     public static volatile boolean steady;
 
-    private static final int LONGEST_S = 60, AHEAD_S = 30, SOUND_BITS = 170_000, LEAST_BITS = 300_000;
+    private static final int LONGEST_S = 60, SPEND_S = 8, SOUND_BITS = 170_000, EVEN_BITS = 1_100_000, LEAST_BITS = 300_000;
 
     /** How big the file may become, 0 when it does not matter. */
     public static volatile long limit;
@@ -35,8 +35,11 @@ public final class LuxRecordMeter {
     }
 
     static int allowed(int chosen, long most, long written, double seconds) {
-        final double ahead = Math.max(2, Math.min(AHEAD_S, LONGEST_S - seconds));
-        final double bits = (most * 0.96 - written) * 8 / ahead - SOUND_BITS;
+        // EVEN_BITS are kept back for every second to come, what is left above them is spent early: a minute ends as sharp as it
+        // is in the middle (measured on the phone with tools/tests/rate)
+        final double left = Math.max(1, LONGEST_S - seconds);
+        final double spare = (most * 0.95 - written) * 8 - (EVEN_BITS + SOUND_BITS) * left;
+        final double bits = EVEN_BITS + spare / Math.min(spare > 0 ? SPEND_S : 15, left);
         return (int) Math.min(chosen, Math.max(LEAST_BITS, bits));
     }
 

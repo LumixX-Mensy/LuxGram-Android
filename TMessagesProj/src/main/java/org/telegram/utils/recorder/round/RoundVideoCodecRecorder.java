@@ -356,6 +356,13 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             throw new IOException("Video encoder does not support "
                     + outputSize + "x" + outputSize + " at " + videoFrameRate + " fps");
         }
+        // LuxGram: with a variable bitrate the encoder of a Galaxy S25 never gives less than 2.1 Mbps, whatever it is asked for, and a
+        // minute became 18 MB. With a constant one it does exactly what it is told.
+        if (com.radolyn.ayugram.LuxRecordMeter.limit > 0 && videoCodec.getCodecInfo()
+                .getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).getEncoderCapabilities()
+                .isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)) {
+            format.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
+        }
         diagnostics.log("video encoder configure: codec=" + videoCodec.getName()
                 + ", format=" + format);
         configureVideoEncoder(videoCodec, format, outputSize);
