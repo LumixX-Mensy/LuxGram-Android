@@ -17,7 +17,7 @@ public class VoIpSnowView extends View {
     }
 
     {
-        if (LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS) && Theme.getEventType() == 0) {
+        if (LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS) && Theme.canStartHolidayAnimation()) { // LuxGram: not by the date
             snowflakesEffect = new SnowflakesEffect(0);
         }
     }

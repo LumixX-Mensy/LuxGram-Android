@@ -4249,7 +4249,7 @@ public class Theme {
     }
 
     public static boolean canStartHolidayAnimation() {
-        return canStartHolidayAnimation || com.radolyn.ayugram.ExtraOption.SNOW.on;
+        return com.radolyn.ayugram.ExtraOption.SNOW.on; // LuxGram: no snow by the date, only when it is switched on
     }
 
     public static int getEventType() {
