@@ -990,6 +990,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
 
         @Override
+        public void onFirstPicture() {
+            hideInitialPlaceholder();
+        }
+
+        @Override
         public void onPreviewFirstFrame() {
             hideInitialPlaceholder();
         }

@@ -177,6 +177,9 @@ public final class RoundVideoSession {
         /** Called when the preview renders the first frame from the switched camera. */
         default void onCameraSwitchFirstFrame() {}
 
+        /** LuxGram: the live picture is on the screen, the recording begins a moment later. */
+        default void onFirstPicture() {}
+
         /** Called after a playable snapshot has been attached to the preview TextureView. */
         default void onPreviewReady(long durationMs, long trimStartMs, long trimEndMs) {}
 
@@ -686,6 +689,10 @@ public final class RoundVideoSession {
     }
 
     /** LuxGram: whether this phone lets a front and a rear camera work together. */
+    public static void forgetTwoCameraFailures() {
+        RoundVideoCameraController.forgetTwoCameraFailures();
+    }
+
     public static boolean hasTwoCameras(@NonNull Context context) {
         return RoundVideoCameraController.hasConcurrentPair(context);
     }
@@ -1059,6 +1066,13 @@ public final class RoundVideoSession {
                 @Override
                 public void onRecordingStarted() {
                     mainHandler.post(RoundVideoSession.this::handleRecordingStarted);
+                }
+
+                @Override
+                public void onFirstPicture() {
+                    mainHandler.post(() -> {
+                        if (state == State.STARTING || state == State.RESUMING) listener.onFirstPicture();
+                    });
                 }
 
                 @Override

@@ -46,6 +46,9 @@ final class RoundVideoCameraController {
 
         void onRecordingStarted();
 
+        /** LuxGram: the camera's first picture is on the screen, a moment before the recording itself begins. */
+        void onFirstPicture();
+
         void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing);
 
         void onCameraSwitchFirstFrame();
@@ -498,9 +501,11 @@ final class RoundVideoCameraController {
         this.twoCameras = org.telegram.utils.settings.SharedSettings.roundVideoTwoCameras.get()
                 && outputSize <= 1080
                 && dualFailures < MAXIMUM_DUAL_FAILURES
+                // The chosen frames go first. At 60 a Galaxy S25 Ultra gives only 30 as soon as the second camera is open, even if it
+                // takes no pictures, and trying it out spoils the beginning of a recording. Google's phones may hang (bug 68725)
+                && frameRate != RoundVideoSession.FrameRate.FPS_60
                 && hasConcurrentPair(context);
-        // Two cameras at once are only promised at 30 frames, see isDualConfigurationCompatible.
-        this.requestedFrameRate = twoCameras ? RoundVideoSession.FrameRate.FPS_30 : frameRate;
+        this.requestedFrameRate = frameRate;
         this.compositionEnabled = compositionEnabled;
         this.diagnostics = diagnostics;
         this.callback = callback;
@@ -530,6 +535,10 @@ final class RoundVideoCameraController {
         firstFrameReceived = false;
         firstFrameRecoveryAttempted = false;
         commonStartRecorder = null;
+        focusHeld = true;
+        focusWritten = false;
+        focusFrames = 0;
+        firstPictureMs = 0;
         previewTransformEnabled = true;
         segmentStartedNs = SystemClock.elapsedRealtimeNanos();
         resetPreviewFrameMetrics();
@@ -903,7 +912,14 @@ final class RoundVideoCameraController {
             if (previewTexture == null) return;
             configurePreviewBuffer(previewTexture);
             if (previewSurface == null) previewSurface = new Surface(previewTexture);
+            boolean openRequested = false;
             if (recorder == null) {
+                // LuxGram: the encoders are prepared while the cameras open, not before it
+                prepareRecorderAhead();
+                openStandbyCameraIfNeeded();
+                cameraOpenRequestedNs = SystemClock.elapsedRealtimeNanos();
+                openCameraTracked(cameraId, false);
+                openRequested = true;
                 createRecordingPipelineWithFallback();
             } else if (glProcessor != null) {
                 glProcessor.updateInputConfiguration(
@@ -921,17 +937,82 @@ final class RoundVideoCameraController {
                         ? glProcessor.getSecondaryCameraSurface()
                         : null;
             }
-            openStandbyCameraIfNeeded();
-            cameraOpenRequestedNs = SystemClock.elapsedRealtimeNanos();
+            if (!openRequested) {
+                openStandbyCameraIfNeeded();
+                cameraOpenRequestedNs = SystemClock.elapsedRealtimeNanos();
+            }
             diagnostics.log("camera open requested: id=" + cameraId
                     + ", recording=" + recordingSize
                     + ", crop=" + sourceCropSize
                     + ", selectionElapsedMs=" + selectionElapsedMs
                     + ", dualActive=" + dualActiveMode);
-            openCameraTracked(cameraId, false);
+            if (!openRequested) openCameraTracked(cameraId, false);
         } catch (Exception e) {
+            dropRecorderAhead();
             reportError(e);
         }
+    }
+
+    @Nullable
+    private java.util.concurrent.FutureTask<RoundVideoCodecRecorder> recorderAhead;
+    private int recorderAheadRate;
+
+    private int recorderRate() {
+        return encoderFrameRate > 0 ? encoderFrameRate : activeFrameRate.getValue();
+    }
+
+    private void prepareRecorderAhead() {
+        dropRecorderAhead();
+        final int rate = recorderRate();
+        final RoundVideoCodecRecorder ahead = newRecorder(rate);
+        recorderAheadRate = rate;
+        recorderAhead = new java.util.concurrent.FutureTask<>(() -> {
+            ahead.prepare();
+            return ahead;
+        });
+        new Thread(recorderAhead, "RoundVideoPrepare").start();
+    }
+
+    /** The prepared recorder, or null when there is none for these frames: it is made the usual way then. */
+    @Nullable
+    private RoundVideoCodecRecorder takeRecorderAhead() {
+        final java.util.concurrent.FutureTask<RoundVideoCodecRecorder> task = recorderAhead;
+        recorderAhead = null;
+        if (task == null) return null;
+        try {
+            final RoundVideoCodecRecorder ready = task.get();
+            if (recorderAheadRate == recorderRate()) return ready;
+            ready.stop();
+        } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+            diagnostics.log("recorder was not prepared ahead: " + e);
+        }
+        return null;
+    }
+
+    private void dropRecorderAhead() {
+        final java.util.concurrent.FutureTask<RoundVideoCodecRecorder> task = recorderAhead;
+        recorderAhead = null;
+        if (task == null) return;
+        try {
+            task.get().stop();
+        } catch (InterruptedException | java.util.concurrent.ExecutionException ignore) {
+        }
+    }
+
+    @NonNull
+    private RoundVideoCodecRecorder newRecorder(int rate) {
+        final RoundVideoCodecRecorder made = new RoundVideoCodecRecorder(
+                writer,
+                timelineOffsetUs,
+                outputSize,
+                videoBitrate,
+                rate,
+                diagnostics,
+                callback::onError,
+                callback::onSegmentInterrupted
+        );
+        made.setVoice(voice);
+        return made;
     }
 
     private boolean isOpening() {
@@ -965,17 +1046,8 @@ final class RoundVideoCameraController {
     private void createRecordingPipeline() throws IOException {
         // Later segments keep the first segment's encoder configuration: a different frame rate
         // can change the SPS, which cannot be appended to the same MP4 track.
-        recorder = new RoundVideoCodecRecorder(
-                writer,
-                timelineOffsetUs,
-                outputSize,
-                videoBitrate,
-                encoderFrameRate > 0 ? encoderFrameRate : activeFrameRate.getValue(),
-                diagnostics,
-                callback::onError,
-                callback::onSegmentInterrupted
-        );
-        recorder.setVoice(voice);
+        recorder = takeRecorderAhead();
+        if (recorder == null) recorder = newRecorder(recorderRate());
         Surface encoderSurface = recorder.prepare();
         glProcessor = new RoundVideoGlProcessor(
                 recordingSize,
@@ -993,8 +1065,10 @@ final class RoundVideoCameraController {
         );
         glProcessor.setFirstFrameListener(() -> {
             firstFrameReceived = true;
+            firstPictureMs = Math.round(elapsedMs(segmentStartedNs));
             Handler handler = cameraHandler;
             if (handler != null) handler.post(this::startRecordingAfterFirstFrame);
+            if (!hiddenTesting) callback.onFirstPicture();
         });
         appliedDisplayRotation = displayRotationDegrees();
         glProcessor.setDisplayRotation(appliedDisplayRotation);
@@ -1551,18 +1625,65 @@ final class RoundVideoCameraController {
             diagnostics.log("dual capture sessions requested: activeId="
                     + activeDevice.getId() + ", standbyId=" + standbyDevice.getId()
                     + ", input=" + recordingSize + ", fpsRange=" + activeFpsRange);
-            activeDevice.createCaptureSession(
-                    Arrays.asList(recordingSurface),
-                    sessionCallback,
-                    cameraHandler
-            );
-            standbyDevice.createCaptureSession(
-                    Arrays.asList(secondaryRecordingSurface),
-                    warmSessionCallback,
-                    cameraHandler
-            );
+            createActiveDualSession();
+            createStandbyDualSession();
         } catch (CameraAccessException | IllegalArgumentException e) {
             fallbackFromDualMode("session request failed", e, false);
+        }
+    }
+
+    private boolean activeDualTuned, warmDualTuned, dualTuningRejected;
+
+    private void createActiveDualSession() throws CameraAccessException {
+        activeDualTuned = createDualSession(cameraDevice, recordingSurface, captureSelection(), true, sessionCallback);
+    }
+
+    private void createStandbyDualSession() throws CameraAccessException {
+        warmDualTuned = createDualSession(warmCameraDevice, secondaryRecordingSurface, warmCameraSelection, false, warmSessionCallback);
+    }
+
+    /**
+     * LuxGram: a camera that learns only from the first request how it has to work sets itself up twice, which costs a
+     * Galaxy S25 125 ms. So it is told when the session is made.
+     */
+    private boolean createDualSession(
+            @NonNull CameraDevice device,
+            @NonNull Surface surface,
+            @NonNull CameraSelection selection,
+            boolean activeControls,
+            @NonNull CameraCaptureSession.StateCallback stateCallback
+    ) throws CameraAccessException {
+        final Handler handler = cameraHandler;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !dualTuningRejected && handler != null) {
+            try {
+                final SessionConfiguration configuration = new SessionConfiguration(
+                        SessionConfiguration.SESSION_REGULAR,
+                        java.util.Collections.singletonList(new OutputConfiguration(surface)),
+                        handler::post,
+                        stateCallback
+                );
+                configuration.setSessionParameters(
+                        createRepeatingRequestBuilder(device, surface, selection, activeControls, false).build());
+                device.createCaptureSession(configuration);
+                return true;
+            } catch (CameraAccessException | RuntimeException e) {
+                dualTuningRejected = true;
+                diagnostics.log("tuned dual session rejected: " + e);
+            }
+        }
+        device.createCaptureSession(Arrays.asList(surface), stateCallback, handler);
+        return false;
+    }
+
+    /** A session that was refused together with its settings is asked for once more without them. */
+    private boolean retryDualSessionPlain(boolean standby) {
+        if (!(standby ? warmDualTuned : activeDualTuned)) return false;
+        dualTuningRejected = true;
+        try {
+            if (standby) createStandbyDualSession(); else createActiveDualSession();
+            return true;
+        } catch (CameraAccessException | RuntimeException e) {
+            return false;
         }
     }
 
@@ -1610,6 +1731,7 @@ final class RoundVideoCameraController {
                             || session.getDevice() != warmCameraDevice) {
                         return;
                     }
+                    if (retryDualSessionPlain(true)) return;
                     fallbackFromDualMode("standby session configuration failed", null, true);
                 }
 
@@ -1685,13 +1807,13 @@ final class RoundVideoCameraController {
      */
     private boolean createTunedCaptureSession(@NonNull CameraDevice device) {
         tunedSessionPending = false;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || tunedSessionRejected || dualActiveMode
-                || activeCameraResolution != RoundVideoSession.CameraResolution.ULTRA) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || tunedSessionRejected || dualActiveMode) {
             return false;
         }
         try {
             OutputConfiguration output = new OutputConfiguration(recordingSurface);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && activeCameraResolution == RoundVideoSession.CameraResolution.ULTRA) {
                 long[] useCases = characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES);
                 if (useCases != null) {
                     for (long useCase : useCases) {
@@ -1819,6 +1941,7 @@ final class RoundVideoCameraController {
                         return;
                     }
                     if (dualActiveMode) {
+                        if (retryDualSessionPlain(false)) return;
                         fallbackFromDualMode(
                                 "active session configuration failed",
                                 null,
@@ -1897,6 +2020,62 @@ final class RoundVideoCameraController {
         diagnostics.log("common A/V start completed: segmentElapsedMs="
                 + elapsedMs(segmentStartedNs));
         callback.onRecordingStarted();
+        RoundVideoFitter.writeLog("circle started in " + Math.round(elapsedMs(segmentStartedNs)) + " ms, first picture after " + firstPictureMs
+                + " ms, " + (dualActiveMode ? "two cameras" : "one camera"));
+    }
+
+    /*
+     * LuxGram: the lens begins every recording far from where it is needed and looks for the focus for more than half a
+     * second. So it is put at once where it was sharp last time, and after a few frames the camera follows by itself.
+     */
+    private static final String FOCUS = "lux_round_focus_";
+    private static final int HELD_FRAMES = 4;
+    private static final java.util.concurrent.ConcurrentHashMap<String, Float> lastFocus = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile boolean focusHeld;
+    private boolean focusWritten;
+    private int focusFrames;
+    private volatile int firstPictureMs;
+
+    private void holdLastFocus(@NonNull CaptureRequest.Builder builder, @NonNull CameraSelection selection) {
+        if (!focusHeld) return;
+        final Float nearest = selection.characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+        Float distance = lastFocus.get(selection.id);
+        if (distance == null) {
+            distance = org.telegram.utils.settings.SettingsPreferences.get().getFloat(FOCUS + selection.id, -1f);
+        }
+        if (nearest == null || nearest <= 0f || distance < 0f || !contains(
+                selection.characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES), CaptureRequest.CONTROL_AF_MODE_OFF)) {
+            focusHeld = false;
+            return;
+        }
+        builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+        builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, Math.min(distance, nearest));
+    }
+
+    private void followFocus(@NonNull TotalCaptureResult result) {
+        if (focusHeld) {
+            if (++focusFrames >= HELD_FRAMES) {
+                focusHeld = false;
+                applyRepeatingRequest();
+            }
+            return;
+        }
+        final Integer state = result.get(CaptureResult.CONTROL_AF_STATE);
+        if (cameraId == null || state == null || state != CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED) return;
+        final Float distance = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
+        if (distance != null && distance >= 0f) lastFocus.put(cameraId, distance);
+        if (!focusWritten) {
+            focusWritten = true;
+            RoundVideoFitter.writeLog("sharp after " + Math.round(elapsedMs(segmentStartedNs)) + " ms"
+                    + (focusFrames > 0 ? ", began from the last focus" : ""));
+        }
+    }
+
+    private void keepFocus() {
+        if (lastFocus.isEmpty()) return;
+        final android.content.SharedPreferences.Editor editor = org.telegram.utils.settings.SettingsPreferences.get().edit();
+        for (java.util.Map.Entry<String, Float> one : lastFocus.entrySet()) editor.putFloat(FOCUS + one.getKey(), one.getValue());
+        editor.apply();
     }
 
     private void postToCameraThread(@NonNull Runnable runnable) {
@@ -2001,6 +2180,7 @@ final class RoundVideoCameraController {
             }
         }
         if (activeControls) {
+            holdLastFocus(builder, selection);
             applyZoom(builder);
             applyTorch(builder);
             applyExposure(builder);
@@ -2140,6 +2320,8 @@ final class RoundVideoCameraController {
                     if (session != captureSession) return;
                     checkStabilization(result);
                     checkLens(result);
+                    followFocus(result);
+                    if (session != captureSession) return;
                     verifyTorchResult(request, result);
                     Long timestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP);
                     checkHiddenFrame(timestampNs);
@@ -2165,8 +2347,10 @@ final class RoundVideoCameraController {
                     captureLastCallbackNs = callbackNs;
                     captureFpsLastTimestampNs = timestampNs;
                     long durationNs = timestampNs - captureFpsFirstTimestampNs;
-                    if (durationNs < 3_000_000_000L) return;
+                    if (durationNs < 1_200_000_000L) return;
                     float measuredFps = (captureFrames - 1L) * 1_000_000_000f / durationNs;
+                    writeRate(measuredFps);
+                    if (durationNs < 3_000_000_000L) return;
                     int expectedFps = activeFrameRate == null
                             ? 0
                             : activeFrameRate.getValue();
@@ -2194,6 +2378,7 @@ final class RoundVideoCameraController {
                     captureFpsLastTimestampNs = timestampNs;
                     captureFrames = 1L;
                     captureLastCallbackNs = callbackNs;
+                    checkTwoCameraRate(measuredFps);
                 }
             };
 
@@ -2680,8 +2865,7 @@ final class RoundVideoCameraController {
                 || shortSide(second.recordingSize) > MAXIMUM_SOURCE_SHORT_SIDE) {
             return false;
         }
-        return first.frameRate == second.frameRate
-                && first.frameRate != RoundVideoSession.FrameRate.FPS_60;
+        return first.frameRate != RoundVideoSession.FrameRate.FPS_60 && first.frameRate == second.frameRate;
     }
 
     private boolean isConcurrentPair(@NonNull String first, @NonNull String second)
@@ -3116,6 +3300,7 @@ final class RoundVideoCameraController {
         Handler handler = cameraHandler;
         if (handler != null) handler.removeCallbacks(firstFrameTimeoutRunnable);
         stopHiddenTest(true);
+        keepFocus();
         switchingCamera = false;
         afterClose = AfterClose.NONE;
         // Opens still in flight are superseded: their devices are closed when they arrive.
@@ -3171,6 +3356,29 @@ final class RoundVideoCameraController {
     /** Recordings in which the phone gave the second camera up, since the app was started. */
     private static volatile int dualFailures;
     private static volatile Boolean concurrentPair;
+    private boolean rateWritten;
+
+    /** The switch was touched in the settings: the phone is asked again. */
+    public static void forgetTwoCameraFailures() {
+        dualFailures = 0;
+    }
+
+    /** What the camera really gives, measured over three seconds. */
+    private void writeRate(float measured) {
+        if (!rateWritten) {
+            rateWritten = true;
+            RoundVideoFitter.writeLog(String.format(Locale.US, "camera gives %.1f frames of %d, %s", measured,
+                    activeFrameRate == null ? 0 : activeFrameRate.getValue(), dualActiveMode ? "two cameras" : "one camera"));
+        }
+    }
+
+    private void checkTwoCameraRate(float measured) {
+        // The range is locked at 60, so darkness is not the reason for fewer frames.
+        if (dualActiveMode && !switchingCamera && activeFrameRate == RoundVideoSession.FrameRate.FPS_60
+                && activeFpsRange != null && activeFpsRange.getLower() >= 60 && measured < 50f) {
+            fallbackFromDualMode("only " + Math.round(measured) + " frames of 60", null, true);
+        }
+    }
     private final boolean twoCameras;
 
     static boolean hasConcurrentPair(@NonNull Context context) {

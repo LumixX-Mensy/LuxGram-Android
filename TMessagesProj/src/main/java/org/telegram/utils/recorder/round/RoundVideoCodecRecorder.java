@@ -362,6 +362,10 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 .getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).getEncoderCapabilities()
                 .isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)) {
             format.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
+            // The first picture has nothing before it to build on and came out two and a half times poorer than with a variable
+            // bitrate. The first half a second may take double, that is some 50 KB (tools/tests/ratestart)
+            bitrateNow = Math.max(videoBitrate, Math.min(videoBitrate * 2, capabilities.getBitrateRange().getUpper()));
+            format.setInteger(MediaFormat.KEY_BIT_RATE, bitrateNow);
         }
         diagnostics.log("video encoder configure: codec=" + videoCodec.getName()
                 + ", format=" + format);
@@ -742,7 +746,9 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     /** LuxGram: called for every encoded frame, looks at the size of the file twice a second. */
     private void adjustBitrate(long ptsUs) {
         if (stopping || bitrateCheckedUs != Long.MIN_VALUE && ptsUs - bitrateCheckedUs < 500_000) return;
+        final boolean first = bitrateCheckedUs == Long.MIN_VALUE;
         bitrateCheckedUs = ptsUs;
+        if (first && bitrateNow > videoBitrate) return;
         final int before = bitrateNow == 0 ? videoBitrate : bitrateNow;
         final int wanted = com.radolyn.ayugram.LuxRecordMeter.allowed(videoBitrate, Math.max(0, timelineOffsetUs) + Math.max(0, ptsUs - firstVideoPtsUs));
         if (Math.abs(wanted - before) < before / 25) return;
