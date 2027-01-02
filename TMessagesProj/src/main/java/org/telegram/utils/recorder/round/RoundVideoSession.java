@@ -685,6 +685,16 @@ public final class RoundVideoSession {
         );
     }
 
+    /** LuxGram: whether this phone lets a front and a rear camera work together. */
+    public static boolean hasTwoCameras(@NonNull Context context) {
+        return RoundVideoCameraController.hasConcurrentPair(context);
+    }
+
+    /** LuxGram: the other camera is already working, so a switch takes one frame. */
+    public boolean isSwitchInstant() {
+        return cameraController.isSwitchInstant();
+    }
+
     /** Opens the requested camera and starts recording after its first frame arrives. */
     @MainThread
     public boolean start() {

@@ -325,7 +325,7 @@ public final class RoundVideoFitter {
     }
 
     /** Only sizes and times, nothing about chats. */
-    static synchronized void writeLog(@NonNull String line) {
+    public static synchronized void writeLog(@NonNull String line) {
         try {
             final File folder = ApplicationLoader.applicationContext.getExternalFilesDir(null);
             if (folder == null) return;

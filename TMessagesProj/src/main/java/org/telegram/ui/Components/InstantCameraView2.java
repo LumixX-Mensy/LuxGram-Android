@@ -65,6 +65,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private static final int SWITCH_PREVIEW_BITMAP_SIZE = 180;
     private static final long UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L;
     private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 580L;
+    /** LuxGram: both cameras are working, there is nothing to wait for. */
+    private static final long CAMERA_FLIP_INSTANT_DURATION_MS = 200L;
 
     private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -1463,13 +1465,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         cameraFlipFirstFrameReady = false;
         cameraFlipAnimationCompleted = false;
         cameraFlipStartedRealtimeMs = SystemClock.elapsedRealtime();
-        showCameraSwitchPlaceholder();
+        final boolean instant = session != null && session.isSwitchInstant();
+        if (!instant) showCameraSwitchPlaceholder();
         previewContainer.animate().cancel();
         previewContainer.setRotationY(0f);
         previewContainer.setCameraDistance(previewContainer.getMeasuredHeight() * 8f);
         int generation = cameraFlipGeneration;
         cameraFlipAnimator = ValueAnimator.ofFloat(0f, 1f);
-        cameraFlipAnimator.setDuration(CAMERA_FLIP_MINIMUM_DURATION_MS);
+        cameraFlipAnimator.setDuration(instant ? CAMERA_FLIP_INSTANT_DURATION_MS : CAMERA_FLIP_MINIMUM_DURATION_MS);
         cameraFlipAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         cameraFlipAnimator.addUpdateListener(animation -> {
             if (generation != cameraFlipGeneration) return;
@@ -1491,7 +1494,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         });
         cameraFlipAnimator.start();
         FileLog.d("RoundVideo camera flip started: facing=" + facing
-                + ", minimumDurationMs=" + CAMERA_FLIP_MINIMUM_DURATION_MS);
+                + ", instant=" + instant);
         updateButtons();
     }
 

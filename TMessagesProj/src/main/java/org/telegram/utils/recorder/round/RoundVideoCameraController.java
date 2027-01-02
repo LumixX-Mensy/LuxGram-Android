@@ -238,9 +238,9 @@ final class RoundVideoCameraController {
     /** Dual-active was given up for this session after a failure; never retried. */
     private boolean dualDisabled;
     /** The current segment streams both cameras, so a switch only swaps roles. */
-    private boolean dualActiveMode;
-    private boolean activeDualSessionConfigured;
-    private boolean warmDualSessionConfigured;
+    private volatile boolean dualActiveMode;
+    private volatile boolean activeDualSessionConfigured;
+    private volatile boolean warmDualSessionConfigured;
     private boolean activeInputSecondary;
     private CameraDevice warmCameraDevice;
     private CameraSelection warmCameraSelection;
@@ -495,7 +495,12 @@ final class RoundVideoCameraController {
         this.outputSize = outputResolution.getSize();
         this.videoBitrate = videoBitrate;
         this.requestedCameraResolution = cameraResolution;
-        this.requestedFrameRate = frameRate;
+        this.twoCameras = org.telegram.utils.settings.SharedSettings.roundVideoTwoCameras.get()
+                && outputSize <= 1080
+                && dualFailures < MAXIMUM_DUAL_FAILURES
+                && hasConcurrentPair(context);
+        // Two cameras at once are only promised at 30 frames, see isDualConfigurationCompatible.
+        this.requestedFrameRate = twoCameras ? RoundVideoSession.FrameRate.FPS_30 : frameRate;
         this.compositionEnabled = compositionEnabled;
         this.diagnostics = diagnostics;
         this.callback = callback;
@@ -827,6 +832,7 @@ final class RoundVideoCameraController {
                 public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
                     if (awaitingSwitchPreviewFrame) {
                         awaitingSwitchPreviewFrame = false;
+                        RoundVideoFitter.writeLog("camera switched in " + elapsedMs(cameraSwitchStartedNs) + " ms, one after the other");
                         diagnostics.log("camera switch first preview frame: path="
                                 + (dualActiveMode ? "DUAL_ACTIVE" : "SEQUENTIAL")
                                 + ", totalElapsedMs=" + elapsedMs(cameraSwitchStartedNs));
@@ -1088,6 +1094,7 @@ final class RoundVideoCameraController {
         CameraCaptureSession previousSession = captureSession;
         captureSession = warmCaptureSession;
         warmCaptureSession = previousSession;
+        stabilizationCheckFrames = 0;
 
         CaptureRequest.Builder previousBuilder = repeatingBuilder;
         repeatingBuilder = warmRepeatingBuilder;
@@ -1138,6 +1145,7 @@ final class RoundVideoCameraController {
         RoundVideoSession.CameraFacing switchedFacing = facing;
         glProcessor.setSecondaryInputActive(activeInputSecondary, () -> previewView.post(() -> {
             if (!active || activeFacing != switchedFacing) return;
+            RoundVideoFitter.writeLog("camera switched in " + elapsedMs(switchStartedNs) + " ms, both were working");
             diagnostics.log("camera switch first preview frame: path=DUAL_ACTIVE"
                     + ", totalElapsedMs=" + elapsedMs(switchStartedNs));
             callback.onCameraSwitchFirstFrame();
@@ -1475,6 +1483,7 @@ final class RoundVideoCameraController {
             closeDevice(device, AfterClose.NONE);
             return;
         }
+        dualFailed("second camera " + reason);
         diagnostics.log("camera dual-active fallback: reason=standby device " + reason
                 + (error == null ? "" : ", error=" + error));
         dualActiveMode = false;
@@ -1504,6 +1513,7 @@ final class RoundVideoCameraController {
             @Nullable Exception error,
             @NonNull AfterClose afterStandbyClose
     ) {
+        if (dualActiveMode) dualFailed(reason);
         dualDisabled = true;
         dualPairSupported = false;
         dualActiveMode = false;
@@ -1619,6 +1629,7 @@ final class RoundVideoCameraController {
             boolean keepActiveSession
     ) {
         if (!dualActiveMode) return;
+        dualFailed(reason + (error == null ? "" : ", " + error.getClass().getSimpleName()));
         diagnostics.log("camera dual-active fallback: reason=" + reason
                 + ", keepActive=" + keepActiveSession
                 + (error == null ? "" : ", error=" + error));
@@ -2032,8 +2043,8 @@ final class RoundVideoCameraController {
         return state == HIDDEN_NEW_UNSTEADY || state == HIDDEN_WORKS_UNSTEADY || state == HIDDEN_TEST_UNSTEADY;
     }
 
-    private static String stabilizationKey(@NonNull CameraSelection selection) {
-        return selection.id + "/" + selection.recordingSize + "/" + selection.frameRate;
+    private String stabilizationKey(@NonNull CameraSelection selection) {
+        return selection.id + "/" + selection.recordingSize + "/" + selection.frameRate + (dualActiveMode ? "/2" : "");
     }
 
     private void applyStabilization(
@@ -2067,7 +2078,7 @@ final class RoundVideoCameraController {
                             : null
             );
         }
-        if (!stabilizationEnabled || dualActiveMode || stabilizationCheckFrames > 5
+        if (!stabilizationEnabled || stabilizationCheckFrames > 5
                 || ++stabilizationCheckFrames != 5) {
             return;
         }
@@ -2081,7 +2092,7 @@ final class RoundVideoCameraController {
                 && actual != null && actual == CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_OFF) {
             stabilizationNotApplied.add(stabilizationKey(selection));
             if (glProcessor != null) {
-                glProcessor.setStabilizerGeometry(false, stabilizerGeometry(selection));
+                glProcessor.setStabilizerGeometry(activeInputSecondary, stabilizerGeometry(selection));
             }
         }
         com.radolyn.ayugram.LuxRecordMeter.steady =
@@ -2331,7 +2342,7 @@ final class RoundVideoCameraController {
 
     private void checkLens(@NonNull TotalCaptureResult result) {
         boolean other = false;
-        if (!dualActiveMode && cameraId != null) {
+        if (cameraId != null) {
             final float ratio = clamp(zoomRatio, minimumZoomRatio(), maximumZoomRatio);
             final String lens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                     ? result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
@@ -2450,7 +2461,8 @@ final class RoundVideoCameraController {
                         candidateSizes,
                         sensorAspectRatio(candidate),
                         outputResolution,
-                        requestedCameraResolution
+                        requestedCameraResolution,
+                        twoCameras
                 );
                 FrameRatePlan frameRatePlan = resolveFrameRate(
                         id,
@@ -2588,6 +2600,7 @@ final class RoundVideoCameraController {
     }
 
     private void prepareDualActiveSupport() {
+        if (!twoCameras) dualDisabled = true;
         if (dualDisabled) {
             return;
         }
@@ -2622,7 +2635,10 @@ final class RoundVideoCameraController {
                         + ", firstFps=" + initial.frameRate.getValue()
                         + ", secondFps=" + other.frameRate.getValue());
             }
-            if (!dualPairSupported) dualDisabled = true;
+            if (!dualPairSupported) {
+                dualDisabled = true;
+                dualFailed("sizes " + initial.recordingSize + " and " + other.recordingSize);
+            }
             dualActiveMode = dualPairSupported;
             diagnostics.log("camera dual-active capability: supported="
                     + dualPairSupported
@@ -2711,7 +2727,8 @@ final class RoundVideoCameraController {
                         sizes,
                         sensorAspectRatio(candidate),
                         outputResolution,
-                        requestedCameraResolution
+                        requestedCameraResolution,
+                        twoCameras
                 );
                 if (resolveFrameRate(id, candidate, map, sizes, regularPair).frameRate
                         == RoundVideoSession.FrameRate.FPS_60) {
@@ -2836,7 +2853,8 @@ final class RoundVideoCameraController {
                         fastSizes,
                         sensorAspectRatio(cameraCharacteristics),
                         outputResolution,
-                        requestedCameraResolution
+                        requestedCameraResolution,
+                        twoCameras
                 );
                 if (outputSize > 480 && shortSide(pair.recording) < outputSize
                         && shortSide(regularPair.recording) > shortSide(pair.recording)) {
@@ -3145,6 +3163,49 @@ final class RoundVideoCameraController {
         repeatingBuilder = null;
     }
 
+    /*
+     * LuxGram: both cameras work from the start, a switch only chooses whose picture is taken. It is a choice in the
+     * settings: the phone promises it only for 30 frames and streams up to 1440p, and it gets warmer.
+     */
+    private static final int MAXIMUM_DUAL_FAILURES = 2;
+    /** Recordings in which the phone gave the second camera up, since the app was started. */
+    private static volatile int dualFailures;
+    private static volatile Boolean concurrentPair;
+    private final boolean twoCameras;
+
+    static boolean hasConcurrentPair(@NonNull Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || isSamsungExynos()) return false;
+        Boolean known = concurrentPair;
+        if (known != null) return known;
+        try {
+            final CameraManager manager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
+            boolean found = false;
+            for (Set<String> ids : manager.getConcurrentCameraIds()) {
+                boolean front = false, back = false;
+                for (String id : ids) {
+                    final Integer facing = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
+                    front |= facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT;
+                    back |= facing != null && facing == CameraCharacteristics.LENS_FACING_BACK;
+                }
+                found |= front && back;
+            }
+            concurrentPair = found;
+            return found;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    boolean isSwitchInstant() {
+        return dualActiveMode && activeDualSessionConfigured && warmDualSessionConfigured;
+    }
+
+    /** The recording goes on with one camera. The reason is kept in the journal on the phone. */
+    private void dualFailed(@NonNull String reason) {
+        dualFailures++;
+        RoundVideoFitter.writeLog("two cameras gave up: " + reason);
+    }
+
     private void closeWarmCaptureSession() {
         if (warmCaptureSession != null) {
             warmCaptureSession.close();
@@ -3265,11 +3326,12 @@ final class RoundVideoCameraController {
             @NonNull Size[] sizes,
             float sensorAspectRatio,
             @NonNull RoundVideoSession.OutputResolution outputResolution,
-            @NonNull RoundVideoSession.CameraResolution requestedResolution
+            @NonNull RoundVideoSession.CameraResolution requestedResolution,
+            boolean two
     ) {
         if (requestedResolution == RoundVideoSession.CameraResolution.ULTRA
                 || outputResolution.getSize() > 480) {
-            return chooseHdPair(sizes, sensorAspectRatio, outputResolution.getSize(), requestedResolution);
+            return chooseHdPair(sizes, sensorAspectRatio, outputResolution.getSize(), requestedResolution, two);
         }
         int preferredCrop = getSourceCropSize(outputResolution, requestedResolution);
         OutputPair preferred = chooseTierPair(
@@ -3321,8 +3383,11 @@ final class RoundVideoCameraController {
             @NonNull Size[] sizes,
             float sensorAspectRatio,
             int outputSize,
-            @NonNull RoundVideoSession.CameraResolution resolution
+            @NonNull RoundVideoSession.CameraResolution resolution,
+            boolean two
     ) {
+        final int longestShort = two ? MAXIMUM_SOURCE_SHORT_SIDE : MAXIMUM_HD_SOURCE_SHORT_SIDE;
+        final int longestLong = two ? 1920 : MAXIMUM_HD_SOURCE_LONG_SIDE;
         float wanted;
         switch (resolution) {
             case ULTRA:  wanted = MAXIMUM_HD_DOWNSCALE; break;
@@ -3336,8 +3401,8 @@ final class RoundVideoCameraController {
         for (int pass = 0; pass < 2 && best == null; pass++) {
             for (Size size : sizes) {
                 int side = shortSide(size);
-                if (side > MAXIMUM_HD_SOURCE_SHORT_SIDE
-                        || Math.max(size.getWidth(), size.getHeight()) > MAXIMUM_HD_SOURCE_LONG_SIDE) {
+                if (side > longestShort
+                        || Math.max(size.getWidth(), size.getHeight()) > longestLong) {
                     continue;
                 }
                 // The second pass is for cameras without a stream as large as the output.

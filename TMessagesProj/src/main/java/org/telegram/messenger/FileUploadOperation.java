@@ -52,6 +52,7 @@ public class FileUploadOperation {
     private final int[] uploadRequestsPerConnection = new int[ConnectionsManager.UploadConnectionsCountPremium];
     private int uploadChunkSize = 64 * 1024;
     private boolean slowNetwork;
+    private long startedAt;
     private ArrayList<byte[]> freeRequestIvs;
     private int requestNum;
     private String uploadingFilePath;
@@ -119,6 +120,7 @@ public class FileUploadOperation {
             return;
         }
         state = 1;
+        startedAt = android.os.SystemClock.elapsedRealtime();
         AutoDeleteMediaTask.lockFile(uploadingFilePath);
         Utilities.stageQueue.postRunnable(() -> {
             preferences = ApplicationLoader.applicationContext.getSharedPreferences("uploadinfo", Activity.MODE_PRIVATE);
@@ -623,6 +625,9 @@ public class FileUploadOperation {
                 currentUploadRequetsCount--;
                 if (isLastPart && currentUploadRequetsCount == 0 && state == 1) {
                     state = 3;
+                    org.telegram.utils.recorder.round.RoundVideoFitter.writeLog(String.format(java.util.Locale.US, "uploaded %.2f MB in %.1f s, %s",
+                            uploadedBytesCount / 1e6, (android.os.SystemClock.elapsedRealtime() - startedAt) / 1e3,
+                            ApplicationLoader.isConnectedToWiFi() ? "Wi-Fi" : "mobile"));
                     if (key == null) {
                         TLRPC.InputFile result;
                         if (isBigFile) {

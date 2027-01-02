@@ -468,9 +468,22 @@ public class ApplicationLoader extends Application {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     if (networkCallback == null) {
                         networkCallback = new ConnectivityManager.NetworkCallback() {
+                            private long current;
+
                             @Override
                             public void onAvailable(@NonNull Network network) {
                                 lastKnownNetworkType = -1;
+                                // LuxGram: another network (Wi-Fi instead of mobile and back, VPN): the open connections move to it.
+                                final long previous = current;
+                                current = network.getNetworkHandle();
+                                if (previous != 0 && previous != current) {
+                                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                        if (UserConfig.getInstance(a).isClientActivated()) {
+                                            ConnectionsManager.native_onNetworkSwitched(a);
+                                        }
+                                    }
+                                    org.telegram.utils.recorder.round.RoundVideoFitter.writeLog("another network, connections opened again");
+                                }
                             }
 
                             @Override

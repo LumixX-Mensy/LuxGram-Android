@@ -103,6 +103,10 @@ public final class SharedSettings {
     public static final BooleanSetting roundVideoSmoothZoom =
         BooleanSetting.of("lux_round_smooth_zoom", false);
 
+    /** LuxGram: both cameras work while a circle is recorded, so the other one is there at once. */
+    public static final BooleanSetting roundVideoTwoCameras =
+        BooleanSetting.of("lux_round_two_cameras", false);
+
     public static final BooleanSetting roundVideoComposition =
         BooleanSetting.of("round_video_composition", true);
 

@@ -35,6 +35,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
     private static final int ROW_EXPOSURE = 5;
     private static final int ROW_ZOOM = 6;
     private static final int ROW_SMOOTH_ZOOM = 7;
+    private static final int ROW_TWO_CAMERAS = 8;
     /** LuxGram: only while there are test clips, see RoundVideoProbe. */
     private static final int ROW_PROBE = 4;
 
@@ -218,6 +219,12 @@ public class RoundVideoSettingsActivity extends LuxFragment {
                             "Ползунок стоит посередине и задаёт скорость: чем дальше вправо, тем быстрее приближает, влево так же отдаляет. Отпустишь — вернётся в середину, а зум останется."),
                     SharedSettings.roundVideoSmoothZoom.get()));
         }
+        if (RoundVideoSession.hasTwoCameras(getContext())) {
+            items.add(LuxRow.check(ROW_TWO_CAMERAS, R.drawable.msg_photo_switch2, t("Both cameras at once", "Две камеры сразу"),
+                    t("The front and the rear camera work together while you record, so the other one is there at once. The phone allows this only at 30 frames, and it gets warmer and uses more battery. Squares in 4K are recorded with one camera as before.",
+                            "Передняя и задняя камеры работают вместе, пока идёт запись, и вторая включается мгновенно. Телефон разрешает так только 30 кадров, сильнее греется и тратит больше батареи. Квадраты в 4K снимаются одной камерой, как раньше."),
+                    SharedSettings.roundVideoTwoCameras.get()));
+        }
         items.add(LuxRow.check(ROW_REAR, ExtraOption.ROUND_REAR.icon, ExtraOption.ROUND_REAR.title(), ExtraOption.ROUND_REAR.info(), ExtraOption.ROUND_REAR.on));
         gap(items);
 
@@ -235,6 +242,7 @@ public class RoundVideoSettingsActivity extends LuxFragment {
             case ROW_EXPOSURE: SharedSettings.roundVideoExposure.set(!SharedSettings.roundVideoExposure.get()); break;
             case ROW_ZOOM: SharedSettings.roundVideoZoom.set(!SharedSettings.roundVideoZoom.get()); break;
             case ROW_SMOOTH_ZOOM: SharedSettings.roundVideoSmoothZoom.set(!SharedSettings.roundVideoSmoothZoom.get()); break;
+            case ROW_TWO_CAMERAS: SharedSettings.roundVideoTwoCameras.set(!SharedSettings.roundVideoTwoCameras.get()); break;
             case ROW_REAR: ExtraOption.ROUND_REAR.toggle(); break;
             case ROW_PROBE: askToProbe(); return;
             default: return;

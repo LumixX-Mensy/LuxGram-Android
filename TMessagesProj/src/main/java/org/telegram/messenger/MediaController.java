@@ -1702,8 +1702,15 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             final String fileName = currentPlayingMessageObject.getFileName();
             progressTimer = new Timer();
             progressTimer.schedule(new TimerTask() {
+                private int ticks;
+
                 @Override
                 public void run() {
+                    // LuxGram: every tick draws the whole chat again. 30 times a second is enough for a line that moves, and
+                    // twice a second when a sound is played and nobody sees it.
+                    if (ticks++ % 15 != 0 && videoPlayer == null && (!ApplicationLoader.isScreenOn || ApplicationLoader.mainInterfacePaused)) {
+                        return;
+                    }
                     synchronized (sync) {
                         AndroidUtilities.runOnUIThread(() -> {
                             if ((audioPlayer != null || videoPlayer != null) && !isPaused) {
@@ -1755,7 +1762,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         });
                     }
                 }
-            }, 0, 17);
+            }, 0, 33);
         }
     }
 

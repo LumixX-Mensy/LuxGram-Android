@@ -868,7 +868,9 @@ void ConnectionsManager::onConnectionConnected(Connection *connection) {
                 lastPauseTime = getCurrentTimeMonotonicMillis();
             }
             processRequestQueue(connectionType, datacenter->getDatacenterId(),
-                                connectionType == ConnectionTypeDownload ? connection : nullptr);
+                                // LuxGram: uploads too. Four upload sockets open one after another, and each one sent again
+                                // what its siblings had just taken: a file went out about 2.5 times.
+                                connectionType == ConnectionTypeDownload || connectionType == ConnectionTypeUpload ? connection : nullptr);
         }
     }
 }
@@ -4091,6 +4093,37 @@ void ConnectionsManager::setNetworkAvailable(bool value, int32_t type, bool slow
         if (delegate != nullptr) {
             delegate->onConnectionStateChanged(connectionState, instanceNum);
         }
+    });
+}
+
+// LuxGram: a socket stays on the network it was opened on. Android keeps the mobile network for a while (or for good) after
+// Wi-Fi comes, so without this everything went on through the mobile one.
+void ConnectionsManager::onNetworkSwitched() {
+    scheduleTask([&] {
+        if (engineMode) {
+            return; // the engine opens its connections again itself
+        }
+        networkAvailable = true;
+        for (auto & datacenter : datacenters) {
+            datacenter.second->suspendConnections(true);
+        }
+        if (networkPaused) {
+            return;
+        }
+        for (auto & datacenter : datacenters) {
+            if (datacenter.second->isHandshaking(false)) {
+                datacenter.second->createGenericConnection()->connect();
+            } else if (datacenter.second->isHandshaking(true)) {
+                datacenter.second->createGenericMediaConnection()->connect();
+            }
+        }
+        Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
+        if (datacenter != nullptr && datacenter->hasAuthKey(ConnectionTypeGeneric, 1)) {
+            datacenter->createGenericConnection()->connect();
+            // The server sends new messages here after it hears from us: in 2 seconds, not in 19.
+            lastPingTime = getCurrentTimeMonotonicMillis() - 17000;
+        }
+        processRequestQueue(0, 0);
     });
 }
 
